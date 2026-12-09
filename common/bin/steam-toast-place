@@ -1,108 +1,135 @@
 #!/usr/bin/env python3
-"""Puts Steam notification toasts in the bottom-right corner.
+"""Keeps Steam notification toasts in the bottom-right corner.
 
-Steam's "friend is playing X" popups are ordinary windows with app_id "steam"
-and a small size (≈484×180). niri tiles them, so they end up in the middle of
-the workspace. This daemon watches niri's event stream, and for any newly opened
-small Steam window switches it to floating and moves it to the bottom-right.
+Steam's "friend is playing" popups are ordinary windows: app_id "steam", title
+"Steam", ~484×180. niri tiles them, so they land in the middle of the workspace.
+This daemon polls niri's window list (the open-event has no layout yet) and moves
+any small Steam window to the floating layout in the bottom-right corner.
 
-    steam-toast-place            run (systemd user service)
-    steam-toast-place --debug    also log every window event
+    steam-toast-place                  run (systemd user service)
+    steam-toast-place --debug          log every Steam window it sees
+    STEAM_TOAST_MATCH=zenity ...       test hook: match another app-id
 """
 import json
 import os
-import signal
 import subprocess
 import sys
+import time
 
-MARGIN_X = 12
-MARGIN_Y = 12
-# toast-ish window bounds; the real Steam library window is much bigger
+MARGIN = 12
 MAX_W, MAX_H = 700, 320
-TITLE_HINT = "steam"
+POLL_SECONDS = 0.35
+DEFAULT_MATCH = ("steam",)
 
 
 def niri_env():
     env = dict(os.environ)
     if not env.get("NIRI_SOCKET"):
-        sockets = sorted(
-            p for p in os.listdir("/run/user/%d" % os.getuid())
-            if p.startswith("niri.") and p.endswith(".sock")
-        )
+        runtime = "/run/user/%d" % os.getuid()
+        try:
+            sockets = sorted(
+                p for p in os.listdir(runtime)
+                if p.startswith("niri.") and p.endswith(".sock")
+            )
+        except OSError:
+            sockets = []
         if sockets:
-            env["NIRI_SOCKET"] = "/run/user/%d/%s" % (os.getuid(), sockets[-1])
+            env["NIRI_SOCKET"] = os.path.join(runtime, sockets[-1])
     return env
 
 
-def niri(*args, capture=False):
+def niri(*args):
     return subprocess.run(
-        ["niri", "msg", *args], capture_output=capture, text=True, env=niri_env()
+        ["niri", "msg", *args], capture_output=True, text=True, env=niri_env()
     )
 
 
-def output_size():
-    result = niri("--json", "outputs", capture=True)
+def niri_json(*args):
+    result = niri("--json", *args)
     try:
-        for data in json.loads(result.stdout or "{}").values():
-            logical = data.get("logical") or {}
-            if logical.get("width") and logical.get("height"):
-                return int(logical["width"]), int(logical["height"])
-    except (ValueError, AttributeError):
-        pass
+        return json.loads(result.stdout or "null")
+    except ValueError:
+        return None
+
+
+def output_size():
+    for data in (niri_json("outputs") or {}).values():
+        logical = data.get("logical") or {}
+        if logical.get("width") and logical.get("height"):
+            return int(logical["width"]), int(logical["height"])
     return None
-
-
-def place(window, debug=False):
-    app = (window.get("app_id") or "").lower()
-    title = (window.get("title") or "").lower()
-    layout = window.get("layout") or {}
-    size = layout.get("tile_size") or layout.get("window_size") or [0, 0]
-
-    if debug:
-        print("event:", app, title, size, flush=True)
-
-    if TITLE_HINT not in app and TITLE_HINT not in title:
-        return
-    if not (0 < size[0] <= MAX_W and 0 < size[1] <= MAX_H):
-        return
-    if window.get("is_floating"):
-        return
-
-    screen = output_size()
-    if not screen:
-        return
-    x = max(0, screen[0] - int(size[0]) - MARGIN_X)
-    y = max(0, screen[1] - int(size[1]) - MARGIN_Y)
-
-    niri("action", "move-window-to-floating", "--id", str(window["id"]))
-    niri("action", "move-floating-window", "--id", str(window["id"]),
-         "--x", str(x), "--y", str(y))
-    print("moved toast %s → %d,%d" % (window["id"], x, y), flush=True)
 
 
 def main():
     debug = "--debug" in sys.argv
-    proc = subprocess.Popen(
-        ["niri", "msg", "--json", "event-stream"],
-        stdout=subprocess.PIPE, text=True, env=niri_env(),
-    )
-    signal.signal(signal.SIGTERM, lambda *_: proc.terminate())
-    seen = set()
-    for line in proc.stdout:
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        window = event.get("WindowOpenedOrChanged", {}).get("window")
-        if not window:
-            if debug and "Window" in json.dumps(event)[:64]:
-                print("event:", line.strip()[:120], flush=True)
-            continue
-        if window["id"] in seen:
-            continue
-        place(window, debug)
-        if window.get("is_floating"):
-            seen.add(window["id"])
+    match = tuple(
+        part.strip().lower()
+        for part in os.environ.get("STEAM_TOAST_MATCH", "").split(",")
+        if part.strip()
+    ) or DEFAULT_MATCH
+
+    placed = {}
+    while True:
+        screen = output_size()
+        windows = niri_json("windows") or []
+        alive = set()
+        for window in windows:
+            app = (window.get("app_id") or "").lower()
+            title = (window.get("title") or "").lower()
+            if not any(m in app or m in title for m in match):
+                continue
+            wid = window["id"]
+            alive.add(wid)
+            size = (window.get("layout") or {}).get("window_size") or \
+                   (window.get("layout") or {}).get("tile_size") or []
+            if debug:
+                print("seen:", app, title, size, "floating=", window.get("is_floating"), flush=True)
+            if len(size) != 2 or not (0 < size[0] <= MAX_W and 0 < size[1] <= MAX_H):
+                continue
+            if not screen:
+                break
+            if not window.get("is_floating"):
+                niri("action", "move-window-to-floating", "--id", str(wid))
+                time.sleep(0.25)  # let niri finish the tiled→floating switch
+            if wid in placed:
+                continue
+            x = max(0, screen[0] - int(size[0]) - MARGIN)
+            y = max(0, screen[1] - int(size[1]) - MARGIN)
+            niri("action", "move-floating-window", "--id", str(wid),
+                 "--x", str(x), "--y", str(y))
+            placed[wid] = {"at": time.time(), "checked": False}
+            print("placed %s (%s) %s → %d,%d" % (wid, app, size, x, y), flush=True)
+        # niri reports floating positions including decoration offsets, so a
+        # window can end up half off-screen: check once and nudge it back
+        for window in windows:
+            wid = window["id"]
+            info = placed.get(wid)
+            if not info or info.get("checked"):
+                continue
+            if time.time() - info["at"] < 0.8:  # wait for a fresh layout snapshot
+                continue
+            layout = window.get("layout") or {}
+            pos = layout.get("tile_pos_in_workspace_view")
+            size = layout.get("window_size") or layout.get("tile_size") or []
+            if not (pos and len(size) == 2 and screen):
+                continue
+            over_x = int(pos[0] + size[0] - (screen[0] - MARGIN))
+            over_y = int(pos[1] + size[1] - (screen[1] - MARGIN))
+            if over_x > 2 or over_y > 2:
+                args = ["action", "move-floating-window", "--id", str(wid)]
+                if over_x > 2:  # pass only the axes that actually overflow
+                    args += ["--x", "-%d" % over_x]
+                if over_y > 2:
+                    args += ["--y", "-%d" % over_y]
+                niri(*args)
+                print("nudged %s by %d,%d" % (wid, -max(0, over_x), -max(0, over_y)),
+                      flush=True)
+            info["checked"] = True
+
+        for wid in list(placed):
+            if wid not in alive:
+                placed.pop(wid, None)
+        time.sleep(POLL_SECONDS)
 
 
 if __name__ == "__main__":
