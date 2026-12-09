@@ -251,7 +251,17 @@ class Gallery(Gtk.Window):
         inner.pack_start(meta, False, False, 0)
 
         box.add(inner)
-        box.connect("button-press-event", lambda _w, _e, it=item: apply(it))
+        def on_click(_widget, event, it=item):
+            if event.button == 3 and it["kind"] == "WE":  # ПКМ → настройки обоев
+                subprocess.Popen(
+                    ["python3", os.path.expanduser("~/.local/bin/we-props"), it["id"]],
+                    start_new_session=True,
+                )
+                return True
+            apply(it)
+            return True
+
+        box.connect("button-press-event", on_click)
         return box
 
     def filter_row(self, child):

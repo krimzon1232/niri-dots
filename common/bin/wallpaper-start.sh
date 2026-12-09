@@ -63,6 +63,16 @@ case "$kind" in
         else
             set -- "$@" --screen-root DP-3 --bg "$value"
         fi
+        # per-wallpaper settings (edited with we-props) → --set-property
+        PROP_FILE="$HOME/.config/wallpaper/props/$value.conf"
+        if [ -f "$PROP_FILE" ]; then
+            while IFS='=' read -r prop_key prop_val; do
+                case "$prop_key" in
+                    ""|"#"*) continue ;;
+                esac
+                set -- "$@" --set-property "$prop_key=$prop_val"
+            done < "$PROP_FILE"
+        fi
         exec "$WE_BIN" "$@"
         ;;
     *)
