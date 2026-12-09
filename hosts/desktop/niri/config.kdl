@@ -143,6 +143,12 @@ window-rule {
     open-floating true
 }
 
+// Transparent terminals: don't paint the focus-ring background behind kitty.
+window-rule {
+    match app-id="^kitty$"
+    draw-border-with-background false
+}
+
 // ─── Key bindings ────────────────────────────────────────────────────────────
 // "Mod" is Super on a TTY. Most actions are also available as
 // `niri msg action <name>`.
