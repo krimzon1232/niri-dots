@@ -18,7 +18,7 @@
     "modules-right": [
         "niri/language",
         "custom/capslock",
-        "pulseaudio",
+        "wireplumber",
         "bluetooth",
         "backlight",
         "cpu",
@@ -87,21 +87,6 @@
         "format-en": "EN",
         "format-ru": "RU",
         "tooltip": false
-    },
-    "pulseaudio": {
-        "format": "{icon}  {volume}%",
-        "format-muted": "  muted",
-        "format-icons": {
-            "default": [
-                "",
-                "",
-                ""
-            ]
-        },
-        "tooltip-format": "{desc} · {volume}%\nClick: mixer",
-        "on-click": "pavucontrol",
-        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
-        "scroll-step": 5
     },
     "network": {
         "format-wifi": "  {essid}",
@@ -176,5 +161,18 @@
         "interval": 5,
         "tooltip": true,
         "on-click": "__HOME__/.local/bin/power-profile next"
+    },
+    "wireplumber": {
+        "format": "{icon}  {volume}%",
+        "format-muted": "  muted",
+        "format-icons": [
+            "",
+            "",
+            ""
+        ],
+        "scroll-step": 5,
+        "tooltip": true,
+        "on-click": "pavucontrol",
+        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
     }
 }
