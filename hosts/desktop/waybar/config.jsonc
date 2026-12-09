@@ -133,9 +133,9 @@
         "format": "{icon}  {volume}%",
         "format-muted": "  muted",
         "format-icons": [
-            "",
-            "",
-            ""
+            "󰕾",
+            "󰕾",
+            "󰕾"
         ],
         "scroll-step": 5,
         "tooltip": true,
