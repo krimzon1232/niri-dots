@@ -26,6 +26,7 @@ window#waybar {
 #clock,
 #language,
 #pulseaudio,
+#wireplumber,
 #network,
 #bluetooth,
 #backlight,
@@ -115,11 +116,13 @@ window#waybar.empty #window {
     padding: 0 9px;
 }
 
-#pulseaudio {
+#pulseaudio,
+#wireplumber {
     color: #89b4fa;
 }
 
-#pulseaudio.muted {
+#pulseaudio.muted,
+#wireplumber.muted {
     color: #6c7086;
 }
 
