@@ -42,7 +42,10 @@ value=${line#*|}
 # i.e. the connector name is the parenthesised bit at the end.
 outs=$(niri msg outputs 2>/dev/null | sed -n 's/^Output ".*" (\(.*\))$/\1/p')
 
-pkill -x linux-wallpaperengine 2>/dev/null
+# имя процесса обрезано до 15 символов, поэтому -x по полному имени не срабатывал
+# (из-за этого рендереры наслаивались друг на друга)
+pkill -CONT -f 'linux-wallpaperengine --assets-dir' 2>/dev/null
+pkill -f 'linux-wallpaperengine --assets-dir' 2>/dev/null
 pkill -x swaybg 2>/dev/null
 sleep 0.2
 

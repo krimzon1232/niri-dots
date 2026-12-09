@@ -1,0 +1,17 @@
+# Процессы, при которых Wallpaper Engine ставится на паузу.
+# Совпадение по подстроке в командной строке (регистр важен), по одному на строку.
+# Строки с # — комментарии.
+
+# Steam / Proton
+wine
+proton
+steam_app_
+gamescope
+# Лаунчеры
+lutris
+heroic
+# Часто запускаемые игры (добавляй свои)
+cs2
+dota2
+RustClient
+minecraft

@@ -16,6 +16,7 @@
 | лаунчер | `common/fuzzel/fuzzel.ini` |
 | скрипты | `common/bin/*` → `~/.local/bin/` |
 | автопрофили питания | `common/config/power-profile`, `systemd/user/power-profile-auto.service` |
+| пауза обоев в играх | `common/bin/we-pause-watch`, `common/config/pause-{apps,mode}`, `systemd/user/we-pause-watch.service` |
 | сборка Wallpaper Engine | `tools/build-linux-wallpaperengine.sh` |
 
 Мелочи, которые уже работают:
@@ -99,6 +100,30 @@ cd ~/niri-dots
 | обои | `swaybg` со статичной картинкой | Wallpaper Engine (`wallpaper-start.sh`) + галерея |
 | питание | `power-profile-auto.service` | — |
 
+## Пауза обоев в играх и фуллскрине
+
+`we-pause-watch` (systemd user service) выключает рендерер обоев, когда это нужно:
+
+| Что происходит | Действие (режим `auto`) |
+|---|---|
+| GameMode активен (`gamemoded -s`) | рендерер **завершается** — VRAM свободна для игры |
+| процесс игры из `~/.config/wallpaper/pause-apps` | то же |
+| окно во весь экран (niri `tile_size` == размер выхода) | рендерер **замораживается** (`SIGSTOP`) |
+| всё закончилось | обои возвращаются сами |
+
+Режим задаётся в `~/.config/wallpaper/pause-mode`: `auto` (по умолчанию),
+`stop` (всегда завершать), `freeze` (всегда замораживать).
+Список игр — `~/.config/wallpaper/pause-apps` (подстрока в командной строке).
+
+```bash
+~/.local/bin/we-pause-watch --status     # что видит вотчер и в каком состоянии рендерер
+systemctl --user restart we-pause-watch  # после правки конфигов
+```
+
+Своя пауза понадобилась потому, что `linux-wallpaperengine --fullscreen-pause`
+опирается на `wlr-foreign-toplevel`, а niri этот протокол не отдаёт — встроенная
+пауза не срабатывала (рендерер молотил 40% CPU в фуллскрине).
+
 ## Wallpaper Engine
 
 `linux-wallpaperengine` рендерит сцены/видео/веб-обои из Steam Workshop нативно,
@@ -142,6 +167,11 @@ gdbus call --session --dest org.freedesktop.portal.Desktop \
 **`gtk-theme` указывает на неустановленную тему** (например `Breeze` без пакета
 `breeze`) — GTK молча уходит в светлую Adwaita. Проверить:
 `gsettings get org.gnome.desktop.interface gtk-theme`, `ls /usr/share/themes`.
+
+**Рендереры обоев наслаиваются друг на друга.** Имя процесса обрезается ядром до
+15 символов (`linux-wallpaper`), поэтому `pkill -x linux-wallpaperengine` ничего не
+убивает. Используй `pkill -f 'linux-wallpaperengine --assets-dir'` (в
+`wallpaper-start.sh` уже так).
 
 **Модуль waybar не видит скрипт.** niri не всегда прокидывает `~/.local/bin` в PATH
 потомкам — в конфигах пути абсолютные, менять их только вместе с `$HOME`.

@@ -1,0 +1,13 @@
+[Unit]
+Description=Pause Wallpaper Engine in games and fullscreen apps
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=__HOME__/.local/bin/we-pause-watch
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

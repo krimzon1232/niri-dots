@@ -153,6 +153,15 @@ for script in "$REPO_DIR"/common/bin/*; do
     install_rendered "$script" "$HOME/.local/bin/$(basename "$script")" 755
 done
 
+# список процессов-игр: не перезаписываем, если пользователь его правил
+if [ ! -f "$HOME/.config/wallpaper/pause-apps" ]; then
+    step "конфиг пауз Wallpaper Engine"
+    install_rendered "$REPO_DIR/common/config/pause-apps" "$HOME/.config/wallpaper/pause-apps"
+fi
+if [ ! -f "$HOME/.config/wallpaper/pause-mode" ]; then
+    install_rendered "$REPO_DIR/common/config/pause-mode" "$HOME/.config/wallpaper/pause-mode"
+fi
+
 # конфиг профилей питания не перезаписываем, если пользователь его правил
 if [ ! -f "$HOME/.config/power-profile/config" ]; then
     step "конфиг автопрофилей питания"
@@ -162,6 +171,14 @@ else
 fi
 
 # ─── systemd (только ноут) ──────────────────────────────────────────────────
+if [ "$HOST" = desktop ]; then
+    step "systemd: пауза Wallpaper Engine в играх/фуллскрине"
+    install_rendered "$REPO_DIR/systemd/user/we-pause-watch.service" \
+        "$HOME/.config/systemd/user/we-pause-watch.service"
+    run systemctl --user daemon-reload
+    run systemctl --user enable --now we-pause-watch.service
+fi
+
 if [ "$HOST" = laptop ]; then
     step "systemd: автопереключение профилей питания"
     install_rendered "$REPO_DIR/systemd/user/power-profile-auto.service" \
