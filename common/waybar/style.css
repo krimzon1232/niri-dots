@@ -38,8 +38,8 @@ window#waybar {
 #custom-power {
     background-color: rgba(24, 20, 31, 0.70);
     border: 1px solid rgba(143, 54, 201, 0.30);
-    border-radius: 12px;
-    padding: 0 11px;
+    border-radius: 14px;
+    padding: 0 12px;
     margin: 0;
     color: #cdd6f4;
     transition: background-color 0.15s ease, border-color 0.15s ease;

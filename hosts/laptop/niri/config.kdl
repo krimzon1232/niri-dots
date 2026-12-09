@@ -157,6 +157,12 @@ window-rule {
     default-floating-position x=12 y=12 relative-to="bottom-right"
 }
 
+// Rounded corners for every window; niri clips the surface to the geometry.
+window-rule {
+    geometry-corner-radius 12
+    clip-to-geometry true
+}
+
 // ─── Key bindings ────────────────────────────────────────────────────────────
 // "Mod" is Super on a TTY. Most actions are also available as
 // `niri msg action <name>`.
