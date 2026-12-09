@@ -99,10 +99,13 @@ spawn-at-startup "waybar"
 // xwayland-satellite automatically when it is installed.
 
 // Lock after 5 min idle, lock on logind lock requests and before sleep.
+// Lock at 5 min idle (blurred desktop, see lock-screen.sh), turn the display
+// off completely at 10 min, lock on explicit lock requests and before sleep.
 spawn-at-startup "swayidle" "-w" \
-    "timeout" "300" "swaylock -f -c 1e1e2e" \
-    "lock" "swaylock -f -c 1e1e2e" \
-    "before-sleep" "swaylock -f -c 1e1e2e"
+    "timeout" "300" "~/.local/bin/lock-screen.sh" \
+    "timeout" "600" "niri msg action power-off-monitors" \
+    "lock" "~/.local/bin/lock-screen.sh" \
+    "before-sleep" "~/.local/bin/lock-screen.sh"
 
 // Polkit agent for GUI privilege prompts (pkexec, package installs, …).
 spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
@@ -159,7 +162,7 @@ binds {
     Mod+Shift+B hotkey-overlay-title="Профиль питания (perf → balanced → saver)" { spawn-sh "~/.local/bin/power-profile next"; }
     Mod+Period hotkey-overlay-title="Эмодзи → буфер" { spawn-sh "~/.local/bin/emoji-pick.sh"; }
     Mod+Shift+G hotkey-overlay-title="Пипетка: цвет экрана → буфер" { spawn-sh "~/.local/bin/color-pick.sh"; }
-    Super+Alt+L hotkey-overlay-title="Lock screen" { spawn "swaylock" "-f" "-c" "1e1e2e"; }
+    Super+Alt+L hotkey-overlay-title="Lock screen" { spawn-sh "~/.local/bin/lock-screen.sh"; }
     Super+Ctrl+B hotkey-overlay-title="Browser" {spawn "firefox";}
 
     // Clipboard history (requires wl-clipboard + cliphist).
