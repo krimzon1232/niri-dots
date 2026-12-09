@@ -12,8 +12,10 @@ any small Steam window to the floating layout in the bottom-right corner.
 """
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
 import time
 
 MARGIN = 12
@@ -60,6 +62,16 @@ def output_size():
     return None
 
 
+def watch_events(events):
+    """Wake the main loop as soon as any window opens/changes."""
+    proc = subprocess.Popen(
+        ["niri", "msg", "--json", "event-stream"],
+        stdout=subprocess.PIPE, text=True, env=niri_env(),
+    )
+    for line in proc.stdout:
+        events.put(line)
+
+
 def main():
     debug = "--debug" in sys.argv
     match = tuple(
@@ -68,8 +80,18 @@ def main():
         if part.strip()
     ) or DEFAULT_MATCH
 
+    events = queue.Queue()
+    threading.Thread(target=watch_events, args=(events,), daemon=True).start()
+
     placed = {}
     while True:
+        try:
+            events.get(timeout=1.0)      # ждём событие от niri
+            time.sleep(0.05)             # даём niri досчитать раскладку
+            while not events.empty():
+                events.get_nowait()
+        except queue.Empty:
+            pass
         screen = output_size()
         windows = niri_json("windows") or []
         alive = set()
@@ -129,7 +151,6 @@ def main():
         for wid in list(placed):
             if wid not in alive:
                 placed.pop(wid, None)
-        time.sleep(POLL_SECONDS)
 
 
 if __name__ == "__main__":
