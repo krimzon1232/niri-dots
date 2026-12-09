@@ -101,9 +101,9 @@ spawn-at-startup "waybar"
 // XWayland (Steam / Proton / older apps) needs no entry here: niri starts
 // xwayland-satellite automatically when it is installed.
 
-// Lock after 5 min idle, lock on logind lock requests and before sleep.
+// No auto-lock on idle: this desktop stays awake. Only lock on explicit
+// logind lock requests and before sleep.
 spawn-at-startup "swayidle" "-w" \
-    "timeout" "300" "swaylock -f -c 1e1e2e" \
     "lock" "swaylock -f -c 1e1e2e" \
     "before-sleep" "swaylock -f -c 1e1e2e"
 

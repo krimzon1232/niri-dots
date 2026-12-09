@@ -98,6 +98,7 @@ cd ~/niri-dots
 | конфиг niri | `output` = `eDP-1`, режим 60 Гц, яркость, батарея | `output` = `DP-3`, 180 Гц, без яркости/батареи |
 | waybar | модули `backlight`, `battery`, `custom/power-profile` | без них |
 | обои | `swaybg` со статичной картинкой | Wallpaper Engine (`wallpaper-start.sh`) + галерея |
+| простой | автолок через 5 мин | **без автолока**, столько сколько нужно |
 | питание | `power-profile-auto.service` | — |
 
 ## Пауза обоев в играх и фуллскрине
