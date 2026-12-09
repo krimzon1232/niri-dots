@@ -1,0 +1,180 @@
+{
+    "layer": "top",
+    "position": "top",
+    "height": 34,
+    "margin-top": 6,
+    "margin-left": 10,
+    "margin-right": 10,
+    "spacing": 8,
+    "reload_style_on_change": true,
+    "modules-left": [
+        "niri/workspaces",
+        "niri/window",
+        "mpris"
+    ],
+    "modules-center": [
+        "clock"
+    ],
+    "modules-right": [
+        "niri/language",
+        "custom/capslock",
+        "pulseaudio",
+        "bluetooth",
+        "backlight",
+        "cpu",
+        "memory",
+        "custom/power-profile",
+        "battery",
+        "tray",
+        "custom/power"
+    ],
+    "niri/workspaces": {
+        "format": "{icon}",
+        "format-icons": {
+            "focused": "",
+            "active": "",
+            "default": ""
+        }
+    },
+    "niri/window": {
+        "format": "{title}",
+        "max-length": 48,
+        "separate-outputs": true,
+        "tooltip": false
+    },
+    "mpris": {
+        "format": "{player_icon}  {title} — {artist}",
+        "format-paused": "{status_icon}  <i>{title}</i>",
+        "max-length": 30,
+        "tooltip": false,
+        "player-icons": {
+            "default": "",
+            "spotify": "",
+            "firefox": "",
+            "chromium": "",
+            "mpv": ""
+        },
+        "status-icons": {
+            "paused": ""
+        }
+    },
+    "clock": {
+        "format": "  {:%H:%M  ·  %a %d %b}",
+        "tooltip-format": "<big>{:%B %Y}</big>\n<tt><small>{calendar}</small></tt>",
+        "calendar": {
+            "mode": "month",
+            "mode-months": [
+                "jan",
+                "feb",
+                "mar",
+                "apr",
+                "may",
+                "jun",
+                "jul",
+                "aug",
+                "sep",
+                "oct",
+                "nov",
+                "dec"
+            ],
+            "mode-years": "YYYY",
+            "weeks-pos": "right",
+            "on-scroll": 1
+        }
+    },
+    "niri/language": {
+        "format": "{}",
+        "format-en": "EN",
+        "format-ru": "RU",
+        "tooltip": false
+    },
+    "pulseaudio": {
+        "format": "{icon}  {volume}%",
+        "format-muted": "  muted",
+        "format-icons": {
+            "default": [
+                "",
+                "",
+                ""
+            ]
+        },
+        "tooltip-format": "{desc} · {volume}%\nClick: mixer",
+        "on-click": "pavucontrol",
+        "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "scroll-step": 5
+    },
+    "network": {
+        "format-wifi": "  {essid}",
+        "format-ethernet": "  {ifname}",
+        "format-disconnected": "  offline",
+        "format-linked": "  {ifname}",
+        "tooltip-format": "{ifname}: {ipaddr}/{cidr}",
+        "on-click": "nm-connection-editor",
+        "interval": 3
+    },
+    "bluetooth": {
+        "format": "",
+        "format-connected": "  {device_alias}",
+        "format-disabled": "",
+        "format-no-controller": "",
+        "tooltip-format": "{controller_alias}\n{num_connections} connected",
+        "tooltip-format-connected": "{controller_alias}\n\n{device_enumerate}",
+        "tooltip-format-enumerate-connected": "{device_alias}",
+        "on-click": "blueman-manager"
+    },
+    "backlight": {
+        "device": "amdgpu_bl1",
+        "format": "  {percent}%",
+        "on-scroll-up": "brightnessctl --class=backlight set 5%+",
+        "on-scroll-down": "brightnessctl --class=backlight set 5%-"
+    },
+    "cpu": {
+        "format": "  {usage}%",
+        "interval": 3
+    },
+    "memory": {
+        "format": "  {percentage}%",
+        "interval": 5,
+        "tooltip-format": "{used} / {total}"
+    },
+    "battery": {
+        "device": "BAT0",
+        "states": {
+            "warning": 30,
+            "critical": 15
+        },
+        "format": "{icon}  {capacity}%",
+        "format-charging": "  {capacity}%",
+        "format-plugged": "  {capacity}%",
+        "format-icons": [
+            "",
+            "",
+            "",
+            "",
+            ""
+        ],
+        "tooltip-format": "{time}"
+    },
+    "tray": {
+        "icon-size": 16,
+        "spacing": 8
+    },
+    "custom/power": {
+        "format": "",
+        "tooltip": false,
+        "on-click": "$HOME/.local/bin/power-menu.sh"
+    },
+    "custom/capslock": {
+        "exec": "__HOME__/.local/bin/capslock-state.sh",
+        "return-type": "json",
+        "interval": 1,
+        "tooltip": true
+    },
+    "custom/power-profile": {
+        "exec": "__HOME__/.local/bin/power-profile",
+        "return-type": "json",
+        "interval": 5,
+        "tooltip": true,
+        "on-click": "__HOME__/.local/bin/power-profile next"
+    }
+}

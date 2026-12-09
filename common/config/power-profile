@@ -1,0 +1,14 @@
+# Автопереключение профилей питания (power-profiles-daemon).
+# Файл читает ~/.local/bin/power-profile-auto каждые poll_seconds секунд.
+#
+# ac              — на зарядке
+# battery         — на батарее
+# low             — на батарее ниже low_threshold %
+# low_threshold   — порог в процентах (строго меньше)
+# poll_seconds    — как часто проверять состояние питания
+
+ac=performance
+battery=balanced
+low=power-saver
+low_threshold=20
+poll_seconds=15

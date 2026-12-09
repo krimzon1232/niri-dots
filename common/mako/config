@@ -1,0 +1,30 @@
+# mako — notification daemon (matches the bar theme)
+# Reload after editing: systemctl --user restart mako   (or: makoctl reload)
+
+font=JetBrainsMono Nerd Font 10
+max-visible=5
+
+background-color=#1e1e2ef2
+text-color=#cdd6f4
+border-color=#8f36c9
+border-size=2
+border-radius=12
+
+width=360
+margin=10
+padding=12
+max-icon-size=48
+default-timeout=6000
+
+anchor=top-right
+layer=overlay
+icons=1
+icon-path=/usr/share/icons/Papirus
+progress-color=over #8f36c9cc
+
+[urgency=high]
+border-color=#f38ba8
+default-timeout=0
+
+[urgency=low]
+border-color=#6c7086

@@ -1,0 +1,68 @@
+#!/bin/sh
+# Starts the configured wallpaper on every niri output.
+#
+# Config file: ~/.config/wallpaper/current, one line:
+#   WE|<workshop-id>      Wallpaper Engine scene/video/web via linux-wallpaperengine
+#   STATIC|<image-path>   plain image via swaybg
+#
+# Both renderers are killed first, so switching never leaves two wallpapers stacked.
+set -u
+
+# When launched from a session this is already set; when tested over SSH it is
+# "tty", which makes linux-wallpaperengine pick no driver at all.
+export XDG_SESSION_TYPE=wayland
+
+CFG="$HOME/.config/wallpaper/current"
+
+# Wallpaper Engine may live in any Steam library; fall back to the usual places.
+WS=/disk1/Steam/steamapps/workshop/content/431960
+if [ ! -d "$WS" ]; then
+    for lib in /disk1/Steam /disk1/steam "$HOME/.local/share/Steam" "$HOME/.steam/steam"; do
+        if [ -d "$lib/steamapps/workshop/content/431960" ]; then
+            WS="$lib/steamapps/workshop/content/431960"
+            break
+        fi
+    done
+fi
+ASSETS="$(dirname "$(dirname "$(dirname "$WS")")")/common/wallpaper_engine/assets"
+DEFAULT_STATIC="$HOME/.local/share/wallpapers/Ant-Dark-wallpapers/Ant-Dark.jpg"
+WE_BIN=$(command -v linux-wallpaperengine 2>/dev/null || true)
+[ -n "$WE_BIN" ] || WE_BIN="$HOME/.local/bin/linux-wallpaperengine"
+[ -x "$WE_BIN" ] || WE_BIN=/usr/local/bin/linux-wallpaperengine
+
+mkdir -p "$(dirname "$CFG")"
+[ -s "$CFG" ] || printf 'STATIC|%s\n' "$DEFAULT_STATIC" > "$CFG"
+
+line=$(head -1 "$CFG")
+kind=${line%%|*}
+value=${line#*|}
+
+# `niri msg outputs` lines look like:
+#   Output "Some Make Model Unknown" (DP-3)
+# i.e. the connector name is the parenthesised bit at the end.
+outs=$(niri msg outputs 2>/dev/null | sed -n 's/^Output ".*" (\(.*\))$/\1/p')
+
+pkill -x linux-wallpaperengine 2>/dev/null
+pkill -x swaybg 2>/dev/null
+sleep 0.2
+
+case "$kind" in
+    WE)
+        if [ ! -x "$WE_BIN" ] || [ ! -d "$WS/$value" ]; then
+            # Renderer or item missing: fall back to a static wallpaper, not a black screen.
+            exec swaybg -i "$DEFAULT_STATIC"
+        fi
+        set -- --assets-dir "$ASSETS" --fps 30 --silent --scaling fill --layer background
+        if [ -n "$outs" ]; then
+            for o in $outs; do
+                set -- "$@" --screen-root "$o" --bg "$value"
+            done
+        else
+            set -- "$@" --screen-root DP-3 --bg "$value"
+        fi
+        exec "$WE_BIN" "$@"
+        ;;
+    *)
+        exec swaybg -i "${value:-$DEFAULT_STATIC}"
+        ;;
+esac

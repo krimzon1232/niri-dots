@@ -1,0 +1,205 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────────
+#  niri-dots installer — niri + waybar + mako + fuzzel + мелкие удобства
+#
+#  Идемпотентен: старые конфиги складываются в ~/.config/.dotfiles-backup-<дата>
+#  Ничего не делает от root: запускается обычным пользователем, sudo нужен
+#  только для --packages.
+# ─────────────────────────────────────────────────────────────────────────────
+set -euo pipefail
+
+REPO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+HOST="" OUTPUT="" MODE="" WALLPAPER=""
+DO_PACKAGES=0 DO_WE=0 DRY=0 ASSUME_YES=0
+
+C_OK=$'\033[1;35m'; C_DIM=$'\033[2m'; C_OFF=$'\033[0m'
+
+usage() {
+    cat <<'EOF'
+Использование: ./install.sh [опции]
+
+  --host laptop|desktop   профиль (по умолчанию — автоопределение по батарее)
+  --output NAME           имя монитора: DP-3, eDP-1, HDMI-A-1, ...
+  --mode WxH@Hz           режим, например 1920x1080@180
+  --wallpaper PATH        картинка для swaybg (профиль laptop)
+  --packages              доставить пакеты pacman (спросит sudo)
+  --we                    собрать linux-wallpaperengine (Wallpaper Engine)
+  --dry-run               показать, что будет сделано, ничего не меняя
+  -y, --yes               не задавать вопросов
+  -h, --help              эта справка
+
+Примеры:
+  ./install.sh                       # автоопределение, только конфиги
+  ./install.sh --host desktop --packages
+  ./install.sh --host laptop --output eDP-1 --mode 1920x1080@60
+EOF
+}
+
+die() { printf '%s✗ %s%s\n' "$C_OK" "$*" "$C_OFF" >&2; exit 1; }
+step() { printf '\n%s==> %s%s\n' "$C_OK" "$*" "$C_OFF"; }
+note() { printf '%s    %s%s\n' "$C_DIM" "$*" "$C_OFF"; }
+run() {
+    if [ "$DRY" = 1 ]; then note "[dry] $*"; else "$@"; fi
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --host) HOST=${2:?} ; shift 2 ;;
+        --output) OUTPUT=${2:?} ; shift 2 ;;
+        --mode) MODE=${2:?} ; shift 2 ;;
+        --wallpaper) WALLPAPER=${2:?} ; shift 2 ;;
+        --packages) DO_PACKAGES=1 ; shift ;;
+        --we) DO_WE=1 ; shift ;;
+        --dry-run) DRY=1 ; shift ;;
+        -y|--yes) ASSUME_YES=1 ; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) die "неизвестный аргумент: $1 (см. --help)" ;;
+    esac
+done
+
+[ "$(id -u)" -eq 0 ] && die "запусти от обычного пользователя, не от root"
+
+# ─── профиль машины ─────────────────────────────────────────────────────────
+if [ -z "$HOST" ]; then
+    if compgen -G "/sys/class/power_supply/BAT*" >/dev/null; then
+        HOST=laptop
+    else
+        HOST=desktop
+    fi
+    note "профиль определён автоматически: $HOST"
+fi
+case "$HOST" in laptop|desktop) ;; *) die "неизвестный профиль: $HOST" ;; esac
+[ -d "$REPO_DIR/hosts/$HOST" ] || die "в репозитории нет профиля $HOST"
+
+# ─── монитор и режим ────────────────────────────────────────────────────────
+if [ -z "$OUTPUT" ] && command -v niri >/dev/null 2>&1 && niri msg outputs >/dev/null 2>&1; then
+    OUTPUT=$(niri msg outputs | sed -n 's/^Output ".*" (\(.*\))$/\1/p' | head -1)
+    note "монитор взят из работающего niri: $OUTPUT"
+fi
+if [ -z "$MODE" ] && command -v niri >/dev/null 2>&1 && niri msg outputs >/dev/null 2>&1; then
+    MODE=$(niri msg outputs \
+        | sed -n 's/.*Current mode: \([0-9]\+x[0-9]\+\) @ \([0-9.]\+\) Hz.*/\1@\2/p' \
+        | head -1 | awk -F@ '{ printf "%s@%d", $1, $2 + 0.5 }')
+    [ -n "$MODE" ] && note "режим взят из работающего niri: $MODE"
+fi
+case "$HOST" in
+    laptop)  OUTPUT=${OUTPUT:-eDP-1}; MODE=${MODE:-1920x1080@60} ;;
+    desktop) OUTPUT=${OUTPUT:-DP-3};  MODE=${MODE:-1920x1080@180} ;;
+esac
+note "итог: $HOST · $OUTPUT · $MODE"
+
+# ─── пакеты ─────────────────────────────────────────────────────────────────
+PACKAGES_COMMON=(
+    niri waybar mako fuzzel swaybg swayidle swaylock xwayland-satellite
+    grim slurp wl-clipboard cliphist brightnessctl polkit-gnome
+    jq python curl ttf-jetbrains-mono-nerd papirus-icon-theme
+)
+PACKAGES_LAPTOP=(power-profiles-daemon)
+
+if [ "$DO_PACKAGES" = 1 ]; then
+    step "пакеты pacman"
+    pkgs=("${PACKAGES_COMMON[@]}")
+    [ "$HOST" = laptop ] && pkgs+=("${PACKAGES_LAPTOP[@]}")
+    run sudo pacman -S --needed --noconfirm "${pkgs[@]}"
+fi
+
+# ─── бэкап текущих конфигов ─────────────────────────────────────────────────
+STAMP=$(date +%Y%m%d-%H%M%S)
+BACKUP="$HOME/.config/.dotfiles-backup-$STAMP"
+step "бэкап текущих конфигов → $BACKUP"
+for target in niri waybar mako fuzzel power-profile systemd/user/power-profile-auto.service; do
+    src="$HOME/.config/$target"
+    [ -e "$src" ] || continue
+    note "backup: $target"
+    if [ "$DRY" = 0 ]; then
+        mkdir -p "$BACKUP/$(dirname "$target")"
+        cp -a "$src" "$BACKUP/$target"
+    fi
+done
+
+# ─── рендер шаблонов ────────────────────────────────────────────────────────
+render() {
+    sed -e "s|__HOME__|$HOME|g" \
+        -e "s|__OUTPUT__|$OUTPUT|g" \
+        -e "s|__MODE__|$MODE|g" "$1"
+}
+install_rendered() {
+    local src=$1 dst=$2 mode=${3:-644}
+    mkdir -p "$(dirname "$dst")"
+    if [ "$DRY" = 1 ]; then
+        note "[dry] $src → $dst"
+        return 0
+    fi
+    render "$src" > "$dst"
+    chmod "$mode" "$dst"
+}
+
+step "конфиги"
+install_rendered "$REPO_DIR/hosts/$HOST/niri/config.kdl"      "$HOME/.config/niri/config.kdl"
+install_rendered "$REPO_DIR/hosts/$HOST/waybar/config.jsonc"  "$HOME/.config/waybar/config.jsonc"
+install_rendered "$REPO_DIR/common/waybar/style.css"          "$HOME/.config/waybar/style.css"
+install_rendered "$REPO_DIR/common/mako/config"               "$HOME/.config/mako/config"
+install_rendered "$REPO_DIR/common/fuzzel/fuzzel.ini"         "$HOME/.config/fuzzel/fuzzel.ini"
+
+if [ -n "$WALLPAPER" ] && [ "$DRY" = 0 ]; then
+    note "swaybg → $WALLPAPER"
+    sed -i "s|spawn-at-startup \"swaybg\".*|spawn-at-startup \"swaybg\" \"-i\" \"$WALLPAPER\"|" \
+        "$HOME/.config/niri/config.kdl"
+fi
+
+step "скрипты → ~/.local/bin"
+mkdir -p "$HOME/.local/bin"
+for script in "$REPO_DIR"/common/bin/*; do
+    install_rendered "$script" "$HOME/.local/bin/$(basename "$script")" 755
+done
+
+# конфиг профилей питания не перезаписываем, если пользователь его правил
+if [ ! -f "$HOME/.config/power-profile/config" ]; then
+    step "конфиг автопрофилей питания"
+    install_rendered "$REPO_DIR/common/config/power-profile" "$HOME/.config/power-profile/config"
+else
+    note "~/.config/power-profile/config уже есть — не трогаю"
+fi
+
+# ─── systemd (только ноут) ──────────────────────────────────────────────────
+if [ "$HOST" = laptop ]; then
+    step "systemd: автопереключение профилей питания"
+    install_rendered "$REPO_DIR/systemd/user/power-profile-auto.service" \
+        "$HOME/.config/systemd/user/power-profile-auto.service"
+    run systemctl --user daemon-reload
+    run systemctl --user enable --now power-profile-auto.service
+fi
+
+# ─── проверки ───────────────────────────────────────────────────────────────
+step "проверка"
+if [ "$DRY" = 0 ] && command -v niri >/dev/null 2>&1; then
+    if niri validate -c "$HOME/.config/niri/config.kdl" >/dev/null 2>&1; then
+        note "niri config: valid"
+    else
+        note "niri config: ОШИБКА (niri validate -c ~/.config/niri/config.kdl)"
+    fi
+fi
+if [ "$DRY" = 0 ] && command -v python3 >/dev/null 2>&1; then
+    python3 -c "import json,sys;json.load(open('$HOME/.config/waybar/config.jsonc'))" \
+        && note "waybar config: JSON ok"
+fi
+
+# ─── Wallpaper Engine ───────────────────────────────────────────────────────
+if [ "$DO_WE" = 1 ]; then
+    step "сборка linux-wallpaperengine"
+    run bash "$REPO_DIR/tools/build-linux-wallpaperengine.sh"
+fi
+
+step "готово"
+cat <<EOF
+  профиль:  $HOST
+  монитор:  $OUTPUT @ $MODE
+  конфиги:  ~/.config/{niri,waybar,mako,fuzzel,power-profile}
+  скрипты:  ~/.local/bin/{power-menu,wallpaper-*,emoji-pick,capslock-state,color-pick,power-profile*}
+  бэкап:    $BACKUP
+
+Дальше: выйти из сессии → в SDDM выбрать niri. Mod+Shift+/ — все горячие клавиши.
+EOF
+if [ "$HOST" = desktop ] && [ "$DO_WE" = 0 ]; then
+    note "обои на десктопе берутся из Wallpaper Engine; без --we будет статичная картинка"
+fi

@@ -1,0 +1,245 @@
+/* ───────────────────────────────────────────────────────────────────────────
+   waybar — dark "islands" theme with purple accents (matches niri focus ring
+   #8f36c9). Palette: base #1e1e2e, text #cdd6f4, muted #6c7086.
+   Live-reloaded on save (reload_style_on_change is enabled in config.jsonc).
+   ─────────────────────────────────────────────────────────────────────────── */
+
+* {
+    font-family: "JetBrainsMono Nerd Font", "Noto Sans Mono", sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+}
+
+window#waybar {
+    background: transparent;
+    color: #cdd6f4;
+}
+
+/* ── Islands ──────────────────────────────────────────────────────────────── */
+
+#workspaces,
+#window,
+#mpris,
+#clock,
+#language,
+#pulseaudio,
+#network,
+#bluetooth,
+#backlight,
+#custom-power-profile,
+#cpu,
+#memory,
+#battery,
+#tray,
+#custom-power {
+    background-color: rgba(24, 20, 31, 0.70);
+    border: 1px solid rgba(143, 54, 201, 0.30);
+    border-radius: 12px;
+    padding: 0 11px;
+    margin: 0;
+    color: #cdd6f4;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+/* Don't show an empty terminal window pill on a bare workspace. */
+window#waybar.empty #window {
+    background: transparent;
+    border: none;
+    padding: 0;
+}
+
+/* ── Workspaces ───────────────────────────────────────────────────────────── */
+
+#workspaces {
+    padding: 0 6px;
+}
+
+#workspaces button {
+    padding: 0 7px;
+    margin: 2px 1px;
+    min-width: 16px;
+    border-radius: 8px;
+    background: transparent;
+    color: #6c7086;
+    transition: all 0.15s ease;
+}
+
+#workspaces button.active {
+    color: #cdd6f4;
+}
+
+#workspaces button.focused {
+    color: #ffffff;
+    background-color: rgba(143, 54, 201, 0.45);
+}
+
+#workspaces button.urgent {
+    color: #1e1e2e;
+    background-color: #f38ba8;
+}
+
+#workspaces button:hover {
+    background-color: rgba(143, 54, 201, 0.22);
+    color: #cdd6f4;
+}
+
+/* ── Window title / media ─────────────────────────────────────────────────── */
+
+#window {
+    color: #b4befe;
+}
+
+#mpris {
+    color: #f5c2e7;
+    padding: 0 12px;
+}
+
+#mpris.paused {
+    color: #6c7086;
+}
+
+/* ── Clock ────────────────────────────────────────────────────────────────── */
+
+#clock {
+    color: #cba6f7;
+    padding: 0 14px;
+}
+
+/* ── Right-hand modules ───────────────────────────────────────────────────── */
+
+#language {
+    color: #cba6f7;
+    padding: 0 9px;
+}
+
+#pulseaudio {
+    color: #89b4fa;
+}
+
+#pulseaudio.muted {
+    color: #6c7086;
+}
+
+#network {
+    color: #a6e3a1;
+}
+
+#network.disconnected {
+    color: #f38ba8;
+}
+
+#network.linked {
+    color: #f9e2af;
+}
+
+#bluetooth {
+    color: #89dceb;
+}
+
+#bluetooth.disabled,
+#bluetooth.off {
+    color: #6c7086;
+}
+
+#backlight {
+    color: #f9e2af;
+}
+
+#cpu {
+    color: #fab387;
+}
+
+#memory {
+    color: #94e2d5;
+}
+
+#battery {
+    color: #a6e3a1;
+}
+
+#battery.charging,
+#battery.plugged {
+    color: #a6e3a1;
+}
+
+#battery.warning:not(.charging) {
+    color: #f9e2af;
+}
+
+#battery.critical:not(.charging) {
+    color: #f38ba8;
+    animation: blink 1s linear infinite;
+}
+
+#tray {
+    padding: 0 8px;
+}
+
+#custom-power {
+    color: #f38ba8;
+    padding: 0 12px;
+}
+
+#custom-power:hover {
+    background-color: #f38ba8;
+    color: #1e1e2e;
+    border-color: #f38ba8;
+}
+
+/* ── Power profile (laptop) ──────────────────────────────────────────────── */
+
+#custom-power-profile.performance {
+    color: #fab387;
+}
+
+#custom-power-profile.balanced {
+    color: #a6e3a1;
+}
+
+#custom-power-profile.saver {
+    color: #89b4fa;
+}
+
+/* ── Caps Lock indicator ──────────────────────────────────────────────────── */
+
+#custom-capslock {
+    background-color: rgba(243, 139, 168, 0.18);
+    border: 1px solid rgba(243, 139, 168, 0.55);
+    color: #f38ba8;
+    padding: 0 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+
+/* niri updates the keyboard LED, so when Caps Lock is off the module is empty */
+#custom-capslock.off {
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+    background: transparent;
+    border: none;
+}
+
+/* ── Tooltips ─────────────────────────────────────────────────────────────── */
+
+tooltip {
+    background-color: rgba(24, 20, 31, 0.96);
+    border: 1px solid rgba(143, 54, 201, 0.55);
+    border-radius: 10px;
+}
+
+tooltip label {
+    color: #cdd6f4;
+}
+
+/* ── Animations ───────────────────────────────────────────────────────────── */
+
+@keyframes blink {
+    to {
+        color: #1e1e2e;
+        background-color: #f38ba8;
+    }
+}

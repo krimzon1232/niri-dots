@@ -1,0 +1,13 @@
+[Unit]
+Description=Auto-switch power profile by power source (AC / battery / low)
+After=power-profiles-daemon.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=__HOME__/.local/bin/power-profile-auto
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,165 @@
+#!/usr/bin/env python3
+"""Keeps the power profile in sync with the power source (laptop).
+
+Reads ~/.config/power-profile/config:
+
+    ac=performance        # на зарядке
+    battery=balanced      # на батарее
+    low=power-saver       # на батарее ниже low_threshold
+    low_threshold=20
+    poll_seconds=15
+
+The profile is re-applied only when the *state* changes (AC ↔ battery, or
+crossing the threshold), so a manual switch from the bar stays until the next
+plug/unplug instead of being fought by the daemon.
+
+    power-profile-auto            run as a service (loop)
+    power-profile-auto --status   print state + target profile and exit
+    power-profile-auto --dry-run --ac 0 --capacity 15   # decision test
+"""
+import os
+import subprocess
+import sys
+import time
+
+CONFIG = os.path.expanduser("~/.config/power-profile/config")
+STATE = os.path.expanduser("~/.local/state/power-profile/state")
+SUPPLY = "/sys/class/power_supply"
+DEFAULTS = {
+    "ac": "performance",
+    "battery": "balanced",
+    "low": "power-saver",
+    "low_threshold": "20",
+    "poll_seconds": "15",
+}
+
+
+def load_config():
+    cfg = dict(DEFAULTS)
+    try:
+        with open(CONFIG) as handle:
+            for line in handle:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                cfg[key.strip()] = value.strip()
+    except OSError:
+        pass
+    return cfg
+
+
+def read_power():
+    """(ac_online, battery_percent_or_None)"""
+    ac = False
+    capacities = []
+    try:
+        entries = os.listdir(SUPPLY)
+    except OSError:
+        return False, None
+
+    for name in entries:
+        folder = os.path.join(SUPPLY, name)
+        try:
+            with open(os.path.join(folder, "type")) as handle:
+                kind = handle.read().strip()
+        except OSError:
+            continue
+        if kind == "Mains":
+            try:
+                with open(os.path.join(folder, "online")) as handle:
+                    if handle.read().strip() == "1":
+                        ac = True
+            except OSError:
+                pass
+        elif kind == "Battery":
+            try:
+                with open(os.path.join(folder, "capacity")) as handle:
+                    capacities.append(int(handle.read().strip()))
+            except (OSError, ValueError):
+                pass
+    return ac, (min(capacities) if capacities else None)
+
+
+def decide(cfg, ac, capacity):
+    """Returns (state_name, profile)."""
+    if ac:
+        return "ac", cfg["ac"]
+    try:
+        threshold = int(cfg["low_threshold"])
+    except ValueError:
+        threshold = 20
+    if capacity is not None and capacity < threshold:
+        return "low", cfg["low"]
+    return "battery", cfg["battery"]
+
+
+def current_profile():
+    result = subprocess.run(
+        ["powerprofilesctl", "get"], capture_output=True, text=True
+    )
+    return (result.stdout or "").strip()
+
+
+def apply_profile(profile):
+    if not profile or profile == current_profile():
+        return False
+    subprocess.run(["powerprofilesctl", "set", profile], capture_output=True, text=True)
+    subprocess.run(
+        ["notify-send", "-a", "power", f"Профиль питания: {profile}"],
+        capture_output=True,
+        text=True,
+    )
+    return True
+
+
+def read_state():
+    try:
+        with open(STATE) as handle:
+            return handle.read().strip()
+    except OSError:
+        return ""
+
+
+def write_state(state):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, "w") as handle:
+        handle.write(state)
+
+
+def main():
+    cfg = load_config()
+    args = sys.argv[1:]
+
+    if "--dry-run" in args:
+        ac = "--ac" in args and args[args.index("--ac") + 1] == "1"
+        cap = None
+        if "--capacity" in args:
+            cap = int(args[args.index("--capacity") + 1])
+        state, profile = decide(cfg, ac, cap)
+        print(f"ac={ac} capacity={cap} -> state={state} profile={profile}")
+        return
+
+    if "--status" in args:
+        ac, cap = read_power()
+        state, profile = decide(cfg, ac, cap)
+        print(
+            f"ac={ac} capacity={cap} state={state} target={profile} "
+            f"current={current_profile()}"
+        )
+        return
+
+    # service loop: apply on start, then only when the state changes
+    first = True
+    while True:
+        ac, capacity = read_power()
+        state, profile = decide(cfg, ac, capacity)
+        if first or state != read_state():
+            apply_profile(profile)
+            write_state(state)
+            first = False
+        time.sleep(int(cfg["poll_seconds"]))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,158 @@
+# niri-dots
+
+Мой конфиг niri + waybar (Arch Linux, Wayland) для двух машин: ноутбука и десктопа.
+Всё уже настроено и проверено: бар, уведомления, эмодзи, капс-индикатор, пипетка,
+автопрофили питания и интеграция Wallpaper Engine с галереей обоев.
+
+![бар](docs/bar.png)
+
+## Что внутри
+
+| Компонент | Файлы |
+|---|---|
+| niri | `hosts/{laptop,desktop}/niri/config.kdl` |
+| waybar (конфиг + тема) | `hosts/*/waybar/config.jsonc`, `common/waybar/style.css` |
+| уведомления | `common/mako/config` |
+| лаунчер | `common/fuzzel/fuzzel.ini` |
+| скрипты | `common/bin/*` → `~/.local/bin/` |
+| автопрофили питания | `common/config/power-profile`, `systemd/user/power-profile-auto.service` |
+| сборка Wallpaper Engine | `tools/build-linux-wallpaperengine.sh` |
+
+Мелочи, которые уже работают:
+
+- **эмодзи** — `Mod+Period` (fuzzel, ~3960 эмодзи с названиями, результат в буфер)
+- **капс-индикатор** — плашка `CAPS` в баре (читает LED клавиатуры через sysfs)
+- **пипетка** — `Mod+Shift+G`, hex в буфер + уведомление
+- **история буфера** — `Mod+Shift+C` (cliphist)
+- **скриншот области** — `Mod+Shift+S` (grim + slurp)
+- **профили питания** (ноут) — на зарядке `performance`, на батарее `balanced`, ниже 20% `power-saver`
+- **галерея обоев** — `Mod+Shift+W` (превью из папок Workshop, без пререндера)
+
+## Требования
+
+- Arch Linux (пакеты ставятся через `pacman`)
+- Wayland-сессия niri, вход через SDDM (`niri.desktop`)
+- Nerd Font (используется `JetBrainsMono Nerd Font`)
+
+## Установка
+
+```bash
+git clone <этот репозиторий> ~/niri-dots
+cd ~/niri-dots
+./install.sh --dry-run          # посмотреть, что будет сделано
+./install.sh                    # только конфиги (пакеты доставить самому)
+```
+
+Полная установка на чистую систему:
+
+```bash
+./install.sh --packages                       # + pacman-пакеты
+./install.sh --packages --we                  # + сборка linux-wallpaperengine
+```
+
+Полезные опции:
+
+| Опция | Что делает |
+|---|---|
+| `--host laptop\|desktop` | выбрать профиль вручную (по умолчанию — по наличию батареи) |
+| `--output DP-3` | имя монитора |
+| `--mode 1920x1080@180` | режим, Hz учитывается |
+| `--wallpaper /path.jpg` | картинка для `swaybg` (профиль laptop) |
+| `--packages` | доставить пакеты через `pacman` |
+| `--we` | собрать `linux-wallpaperengine` |
+| `--dry-run` | ничего не менять, только показать |
+
+Монитор и режим при запущенном niri определяются автоматически (`niri msg outputs`),
+иначе берутся дефолты профиля. Старые конфиги складываются в
+`~/.config/.dotfiles-backup-<дата>`.
+
+## Горячие клавиши
+
+`Mod` = Super.
+
+| Клавиши | Действие |
+|---|---|
+| `Mod+T` / `Mod+D` | kitty / fuzzel |
+| `Mod+Q` | закрыть окно |
+| `Mod+O` | обзор рабочих столов |
+| `Mod+H/J/K/L` | фокус по колонкам/окнам |
+| `Mod+1…9` | рабочий стол |
+| `Mod+R` | ширина колонки (пресеты) |
+| `Mod+V` | плавающее окно |
+| `Mod+Shift+Slash` | все хоткеи (оверлей niri) |
+| `Mod+Period` | эмодзи → буфер |
+| `Mod+Shift+Period` | выкинуть окно из колонки |
+| `Mod+Shift+G` | пипетка (цвет → буфер) |
+| `Mod+Shift+S` | скрин области → буфер |
+| `Mod+Shift+C` | история буфера |
+| `Mod+Shift+X` | меню питания |
+| `Mod+Shift+W` | галерея обоев (только desktop, если собран WE) |
+| `Mod+Shift+B` | профиль питания: perf → balanced → saver (ноут) |
+| `Print` / `Ctrl+Print` / `Alt+Print` | скрин UI / экрана / окна |
+
+## Профили машин
+
+| | laptop | desktop |
+|---|---|---|
+| конфиг niri | `output` = `eDP-1`, режим 60 Гц, яркость, батарея | `output` = `DP-3`, 180 Гц, без яркости/батареи |
+| waybar | модули `backlight`, `battery`, `custom/power-profile` | без них |
+| обои | `swaybg` со статичной картинкой | Wallpaper Engine (`wallpaper-start.sh`) + галерея |
+| питание | `power-profile-auto.service` | — |
+
+## Wallpaper Engine
+
+`linux-wallpaperengine` рендерит сцены/видео/веб-обои из Steam Workshop нативно,
+через `wlr-layer-shell` (niri это поддерживает), без Wine.
+
+```bash
+./install.sh --we        # сборка + установка
+```
+
+Скрипт сборки специально:
+
+- собирает под generic x86-64 — бинарник `linux-wallpaperengine-v3-bin` из AUR
+  требует x86-64-v3 и на старых CPU падает с `CPU ISA level is lower than required`;
+- патчит `CMakeModules/DownloadCEF.cmake` (CMake 4 считает пустой `EXPECTED_HASH`
+  ошибкой скачивания CEF);
+- копирует `output/` с `cp -aL`, иначе симлинки ведут в сборочную папку и ломается
+  `libkissfft-float.so.131`.
+
+Пути к библиотеке Steam определяются автоматически (`steamapps/libraryfolders.vdf`)
+с фолбэком на `/disk1/Steam`.
+
+Обои выбираются в галерее (`Mod+Shift+W`): сетка превью из `preview.jpg`/`.gif`
+внутри папок Workshop, поиск, клик — применить. Статичная картинка — первая плитка.
+
+## Решение проблем
+
+**Приложения считают тему светлой, меню в трее белые.** Портал настроек отдаёт
+`prefer-light`. Проверить:
+
+```bash
+gdbus call --session --dest org.freedesktop.portal.Desktop \
+  --object-path /org/freedesktop/portal/desktop \
+  --method org.freedesktop.portal.Settings.Read \
+  org.freedesktop.appearance color-scheme     # 1 = dark, 2 = light
+```
+
+Лечится `~/.config/xdg-desktop-portal/niri-portals.conf` с
+`org.freedesktop.impl.portal.Settings=gtk` и перезапуском
+`systemctl --user restart xdg-desktop-portal`.
+
+**`gtk-theme` указывает на неустановленную тему** (например `Breeze` без пакета
+`breeze`) — GTK молча уходит в светлую Adwaita. Проверить:
+`gsettings get org.gnome.desktop.interface gtk-theme`, `ls /usr/share/themes`.
+
+**Модуль waybar не видит скрипт.** niri не всегда прокидывает `~/.local/bin` в PATH
+потомкам — в конфигах пути абсолютные, менять их только вместе с `$HOME`.
+
+## Обновление
+
+```bash
+cd ~/niri-dots && git pull && ./install.sh
+```
+
+## Благодарности
+
+- [niri](https://github.com/YaLTeR/niri), [waybar](https://github.com/Alexays/Waybar)
+- [linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine) — рендер WE на Linux

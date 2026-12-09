@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Power profile indicator + cycler for waybar (power-profiles-daemon / amd_pstate).
+
+    power-profile          → JSON for waybar
+    power-profile next     → switch to the next profile (bar click / key)
+"""
+import json
+import subprocess
+import sys
+
+ORDER = ["performance", "balanced", "power-saver"]
+ICONS = {"performance": chr(0xF0E7), "balanced": chr(0xF24E), "power-saver": chr(0xF06C)}
+SHORT = {"performance": "performance", "balanced": "balanced", "power-saver": "power-saver"}
+CLASS = {"performance": "performance", "balanced": "balanced", "power-saver": "saver"}
+
+
+def run(*args):
+    return subprocess.run(args, capture_output=True, text=True)
+
+
+def current():
+    out = (run("powerprofilesctl", "get").stdout or "").strip()
+    return out or "unknown"
+
+
+def cycle():
+    cur = current()
+    nxt = ORDER[(ORDER.index(cur) + 1) % len(ORDER)] if cur in ORDER else "performance"
+    run("powerprofilesctl", "set", nxt)
+    run("notify-send", "-a", "power", f"Профиль питания: {nxt}")
+
+
+if len(sys.argv) > 1 and sys.argv[1] == "next":
+    cycle()
+    sys.exit(0)
+
+cur = current()
+print(
+    json.dumps(
+        {
+            "text": f"{ICONS.get(cur, '')} {SHORT.get(cur, cur)}".strip(),
+            "class": CLASS.get(cur, "balanced"),
+            "tooltip": f"Профиль: {cur}\nКлик — следующий режим",
+        },
+        ensure_ascii=False,
+    )
+)
