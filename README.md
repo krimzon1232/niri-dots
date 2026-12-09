@@ -34,7 +34,8 @@
 
 - Arch Linux (пакеты ставятся через `pacman`)
 - Wayland-сессия niri, вход через SDDM (`niri.desktop`)
-- Nerd Font (используется `JetBrainsMono Nerd Font`)
+- Nerd Font: `GeistMono Nerd Font Propo` для бара (установщик скачает сам в `~/.local/share/fonts`),
+  `JetBrainsMono Nerd Font` — фолбэк
 
 ## Установка
 

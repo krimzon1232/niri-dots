@@ -134,6 +134,26 @@ install_rendered() {
     chmod "$mode" "$dst"
 }
 
+step "шрифт GeistMono Nerd Font (текст бара)"
+if fc-list 2>/dev/null | grep -qi "GeistMono Nerd Font"; then
+    note "уже установлен"
+else
+    if [ "$DRY" = 1 ]; then
+        note "[dry] скачать GeistMono.tar.xz в ~/.local/share/fonts"
+    else
+        mkdir -p "$HOME/.local/share/fonts/GeistMonoNF"
+        if curl -fsSL -o /tmp/geistmono.tar.xz \
+            https://github.com/ryanoasis/nerd-fonts/releases/latest/download/GeistMono.tar.xz; then
+            tar -xf /tmp/geistmono.tar.xz -C "$HOME/.local/share/fonts/GeistMonoNF"
+            rm -f /tmp/geistmono.tar.xz
+            fc-cache -f >/dev/null 2>&1
+            note "шрифт установлен"
+        else
+            note "не удалось скачать — бар останется на JetBrainsMono NF (фолбэк)"
+        fi
+    fi
+fi
+
 step "конфиги"
 install_rendered "$REPO_DIR/hosts/$HOST/niri/config.kdl"      "$HOME/.config/niri/config.kdl"
 install_rendered "$REPO_DIR/hosts/$HOST/waybar/config.jsonc"  "$HOME/.config/waybar/config.jsonc"

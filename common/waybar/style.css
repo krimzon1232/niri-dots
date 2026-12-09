@@ -5,9 +5,9 @@
    ─────────────────────────────────────────────────────────────────────────── */
 
 * {
-    font-family: "JetBrainsMono Nerd Font", "Noto Sans Mono", sans-serif;
+    font-family: "GeistMono Nerd Font Propo", "Geist", "JetBrainsMono Nerd Font", sans-serif;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
     min-height: 0;
     border: none;
     border-radius: 0;

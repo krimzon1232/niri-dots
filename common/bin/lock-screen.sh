@@ -36,7 +36,7 @@ fi
 rm -f "$raw"
 
 exec swaylock -f -s fill -i "$img" -c 1e1e2e \
-    --font "JetBrainsMono Nerd Font" --font-size 15 \
+    --font "Geist" --font-size 15 \
     --indicator-radius 130 --indicator-thickness 5 \
     --ring-color 8f36c9ff --ring-ver-color cba6f7ff --ring-wrong-color f38ba8ff \
     --ring-clear-color a6e3a1ff --ring-caps-lock-color f9e2afff \
