@@ -23,7 +23,7 @@ grim "$raw" 2>/dev/null || fallback
 # ── блюр: уменьшить → размыть → вернуть размер (быстро и без артефактов) ──
 if [ "${LOCK_BLUR:-1}" = "1" ]; then
     if ! ffmpeg -loglevel error -y -i "$raw" \
-        -vf "scale=480:-2:flags=bilinear,boxblur=8:3,scale=iw*4:ih*4:flags=bilinear,eq=brightness=-0.08:saturation=0.85" \
+        -vf "scale=480:-2:flags=bilinear,boxblur=8:3,scale=iw*4:ih*4:flags=bilinear,vignette=angle=PI/5,eq=brightness=-0.05:saturation=0.9,colorbalance=bs=0.06:bm=0.03" \
         -frames:v 1 "$img" 2>/dev/null; then
         mv "$raw" "$img"
     fi
