@@ -99,11 +99,11 @@
     },
     "bluetooth": {
         "format": "",
-        "format-connected": "  {device_alias}",
+        "format-connected": "",
         "format-disabled": "",
         "format-no-controller": "",
         "tooltip-format": "{controller_alias}\n{num_connections} connected",
-        "tooltip-format-connected": "{controller_alias}\n\n{device_enumerate}",
+        "tooltip-format-connected": "{device_alias}\n{num_connections} connected",
         "tooltip-format-enumerate-connected": "{device_alias}",
         "on-click": "blueman-manager"
     },

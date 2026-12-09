@@ -197,11 +197,6 @@ if [ "$HOST" = desktop ]; then
         "$HOME/.config/systemd/user/we-pause-watch.service"
     run systemctl --user daemon-reload
     run systemctl --user enable --now we-pause-watch.service
-    step "systemd: тосты Steam в правый нижний угол"
-    install_rendered "$REPO_DIR/systemd/user/steam-toast-place.service" \
-        "$HOME/.config/systemd/user/steam-toast-place.service"
-    run systemctl --user daemon-reload
-    run systemctl --user enable --now steam-toast-place.service
 fi
 
 if [ "$HOST" = laptop ]; then
@@ -210,6 +205,13 @@ if [ "$HOST" = laptop ]; then
         "$HOME/.config/systemd/user/power-profile-auto.service"
     run systemctl --user daemon-reload
     run systemctl --user enable --now power-profile-auto.service
+fi
+
+# дубликат bluetooth в трее: модуль waybar уже есть
+if command -v blueman-applet >/dev/null 2>&1; then
+    step "bluetooth: убрать иконку blueman из трея"
+    run systemctl --user mask app-blueman@autostart.service
+    run systemctl --user stop app-blueman@autostart.service
 fi
 
 # ─── проверки ───────────────────────────────────────────────────────────────

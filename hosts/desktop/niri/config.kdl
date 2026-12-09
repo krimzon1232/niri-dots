@@ -149,6 +149,14 @@ window-rule {
     draw-border-with-background false
 }
 
+// Steam notification toasts: open as a floating window in the bottom-right
+// corner instead of being tiled in the middle of the workspace.
+window-rule {
+    match title=r#"^notificationtoasts_"#
+    open-floating true
+    default-floating-position x=12 y=12 relative-to="bottom-right"
+}
+
 // ─── Key bindings ────────────────────────────────────────────────────────────
 // "Mod" is Super on a TTY. Most actions are also available as
 // `niri msg action <name>`.
