@@ -177,6 +177,11 @@ if [ "$HOST" = desktop ]; then
         "$HOME/.config/systemd/user/we-pause-watch.service"
     run systemctl --user daemon-reload
     run systemctl --user enable --now we-pause-watch.service
+    step "systemd: тосты Steam в правый нижний угол"
+    install_rendered "$REPO_DIR/systemd/user/steam-toast-place.service" \
+        "$HOME/.config/systemd/user/steam-toast-place.service"
+    run systemctl --user daemon-reload
+    run systemctl --user enable --now steam-toast-place.service
 fi
 
 if [ "$HOST" = laptop ]; then

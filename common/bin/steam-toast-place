@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Puts Steam notification toasts in the bottom-right corner.
+
+Steam's "friend is playing X" popups are ordinary windows with app_id "steam"
+and a small size (≈484×180). niri tiles them, so they end up in the middle of
+the workspace. This daemon watches niri's event stream, and for any newly opened
+small Steam window switches it to floating and moves it to the bottom-right.
+
+    steam-toast-place            run (systemd user service)
+    steam-toast-place --debug    also log every window event
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+
+MARGIN_X = 12
+MARGIN_Y = 12
+# toast-ish window bounds; the real Steam library window is much bigger
+MAX_W, MAX_H = 700, 320
+TITLE_HINT = "steam"
+
+
+def niri_env():
+    env = dict(os.environ)
+    if not env.get("NIRI_SOCKET"):
+        sockets = sorted(
+            p for p in os.listdir("/run/user/%d" % os.getuid())
+            if p.startswith("niri.") and p.endswith(".sock")
+        )
+        if sockets:
+            env["NIRI_SOCKET"] = "/run/user/%d/%s" % (os.getuid(), sockets[-1])
+    return env
+
+
+def niri(*args, capture=False):
+    return subprocess.run(
+        ["niri", "msg", *args], capture_output=capture, text=True, env=niri_env()
+    )
+
+
+def output_size():
+    result = niri("--json", "outputs", capture=True)
+    try:
+        for data in json.loads(result.stdout or "{}").values():
+            logical = data.get("logical") or {}
+            if logical.get("width") and logical.get("height"):
+                return int(logical["width"]), int(logical["height"])
+    except (ValueError, AttributeError):
+        pass
+    return None
+
+
+def place(window, debug=False):
+    app = (window.get("app_id") or "").lower()
+    title = (window.get("title") or "").lower()
+    layout = window.get("layout") or {}
+    size = layout.get("tile_size") or layout.get("window_size") or [0, 0]
+
+    if debug:
+        print("event:", app, title, size, flush=True)
+
+    if TITLE_HINT not in app and TITLE_HINT not in title:
+        return
+    if not (0 < size[0] <= MAX_W and 0 < size[1] <= MAX_H):
+        return
+    if window.get("is_floating"):
+        return
+
+    screen = output_size()
+    if not screen:
+        return
+    x = max(0, screen[0] - int(size[0]) - MARGIN_X)
+    y = max(0, screen[1] - int(size[1]) - MARGIN_Y)
+
+    niri("action", "move-window-to-floating", "--id", str(window["id"]))
+    niri("action", "move-floating-window", "--id", str(window["id"]),
+         "--x", str(x), "--y", str(y))
+    print("moved toast %s → %d,%d" % (window["id"], x, y), flush=True)
+
+
+def main():
+    debug = "--debug" in sys.argv
+    proc = subprocess.Popen(
+        ["niri", "msg", "--json", "event-stream"],
+        stdout=subprocess.PIPE, text=True, env=niri_env(),
+    )
+    signal.signal(signal.SIGTERM, lambda *_: proc.terminate())
+    seen = set()
+    for line in proc.stdout:
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        window = event.get("WindowOpenedOrChanged", {}).get("window")
+        if not window:
+            if debug and "Window" in json.dumps(event)[:64]:
+                print("event:", line.strip()[:120], flush=True)
+            continue
+        if window["id"] in seen:
+            continue
+        place(window, debug)
+        if window.get("is_floating"):
+            seen.add(window["id"])
+
+
+if __name__ == "__main__":
+    main()
