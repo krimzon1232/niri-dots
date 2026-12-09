@@ -103,9 +103,13 @@ def fullscreen_window():
         return False
     width, height = size
     for window in niri_json("windows") or []:
-        tile = (window.get("layout") or {}).get("tile_size")
-        if tile and abs(tile[0] - width) <= 2 and abs(tile[1] - height) <= 2:
-            return True
+        layout = window.get("layout") or {}
+        # borderless windows (Proton, video players) can be a few pixels larger
+        # than the output, so check "covers the screen", not "equals the screen"
+        for key in ("tile_size", "window_size"):
+            size = layout.get(key)
+            if size and size[0] >= width - 4 and size[1] >= height - 4:
+                return True
     return False
 
 
