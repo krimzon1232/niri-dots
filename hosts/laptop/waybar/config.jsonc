@@ -38,14 +38,14 @@
     },
     "niri/window": {
         "format": "{title}",
-        "max-length": 48,
+        "max-length": 32,
         "separate-outputs": true,
         "tooltip": false
     },
     "mpris": {
         "format": "{player_icon}  {title} — {artist}",
         "format-paused": "{status_icon}  <i>{title}</i>",
-        "max-length": 30,
+        "max-length": 22,
         "tooltip": false,
         "player-icons": {
             "default": "",
