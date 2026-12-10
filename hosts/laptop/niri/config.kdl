@@ -31,6 +31,11 @@ input {
 }
 
 // ─── Environment ─────────────────────────────────────────────────────────────
+// Редактор по умолчанию для правок конфигов.
+environment {
+    EDITOR "micro"
+}
+
 // ─── Outputs ─────────────────────────────────────────────────────────────────
 // Run `niri msg outputs` to list outputs and modes.
 output "__OUTPUT__" {

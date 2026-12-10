@@ -34,6 +34,7 @@ input {
 // Force dark appearance for GTK apps, and let Qt apps follow the KDE colour
 // scheme (BreezeDark) even outside a Plasma session.
 environment {
+    EDITOR "micro"
     QT_QPA_PLATFORMTHEME "kde"
     XDG_MENU_PREFIX "plasma-"
 }

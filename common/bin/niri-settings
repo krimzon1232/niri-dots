@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """niri-settings — меню настроек на fuzzel (без GTK-окна).
 
-Разделы: Внешний вид / Экран / Обои / Система.
-Всё рисуется fuzzel'ом, поэтому выглядит как остальные меню (стекло + фиолетовый
-акцент) и работает в любом Wayland-композиторе.
+Разделы: Внешний вид / Раскладка / Экран / Обои / Клавиши / Ввод / Система.
+Всё рисуется fuzzel'ом, поэтому выглядит как остальные меню (стекло + акцент).
 
     niri-settings            открыть меню
     niri-settings --dump     показать текущие значения (для отладки)
@@ -19,30 +18,48 @@ WAYBAR_CSS = os.path.join(HOME, ".config/waybar/style.css")
 WAYBAR_CFG = os.path.join(HOME, ".config/waybar/config.jsonc")
 MAKO_CFG = os.path.join(HOME, ".config/mako/config")
 FUZZEL_INI = os.path.join(HOME, ".config/fuzzel/fuzzel.ini")
-GALLERY = os.path.join(HOME, ".local/bin/wallpaper-gallery.py")
 NIRI_CFG = os.path.join(HOME, ".config/niri/config.kdl")
-WALLPAPER_CFG = os.path.join(HOME, ".config/wallpaper/current")
+GALLERY = os.path.join(HOME, ".local/bin/wallpaper-gallery.py")
+START_WP = os.path.join(HOME, ".local/bin/wallpaper-start.sh")
+WP_CFG = os.path.join(HOME, ".config/wallpaper/current")
+GTK_CSS = [os.path.join(HOME, ".config/gtk-3.0/gtk.css"),
+           os.path.join(HOME, ".config/gtk-4.0/gtk.css")]
 
 ISLAND_RGBA = re.compile(r"rgba\(24, 20, 31, ([\d.]+)\)")
 CSS_RADIUS = re.compile(r"border-radius: (\d+)px;")
 FONT_SIZE = re.compile(r"font-size: (\d+)px;")
+FONT_FAMILY = re.compile(r'font-family: "([^"]+)"')
 MAKO_BG = re.compile(r"^background-color=#1e1e2e([0-9a-fA-F]{2})$", re.M)
 FUZZEL_BG = re.compile(r"^background=1e1e2e([0-9a-fA-F]{2})$", re.M)
 
+BACK = "\uf060  назад"
+ICONS = {
+    "appearance": "\uf53f", "layout": "\uf00a", "screen": "\uf108",
+    "wallpaper": "\uf03e", "keys": "\uf11c", "input": "\uf11b", "system": "\uf085",
+}
+ACCENTS = {
+    "фиолетовый": ("purple", "8f36c9", "143, 54, 201"),
+    "синий": ("blue", "3584e4", "53, 132, 228"),
+    "розовый": ("pink", "f38ba8", "243, 139, 168"),
+    "бирюзовый": ("teal", "94e2d5", "148, 226, 213"),
+    "оранжевый": ("orange", "fab387", "250, 179, 135"),
+    "зелёный": ("green", "a6e3a1", "166, 227, 161"),
+}
+
+
+# ─────────────────────────── стиль бара/mako/fuzzel ──────────────────────────
 
 def read_state():
-    state = {"opacity": 0.70, "radius": 14, "font": 13, "height": 34}
+    state = {"opacity": 0.70, "radius": 14, "font": 13, "height": 34, "family": "GeistMono Nerd Font Propo"}
     try:
         css = open(WAYBAR_CSS).read()
-        m = ISLAND_RGBA.search(css)
-        if m:
-            state["opacity"] = float(m.group(1))
-        m = FONT_SIZE.search(css)
-        if m:
-            state["font"] = int(m.group(1))
-        m = CSS_RADIUS.search(css)
-        if m:
-            state["radius"] = int(m.group(1))
+        for key, pattern in (("opacity", ISLAND_RGBA), ("font", FONT_SIZE), ("radius", CSS_RADIUS)):
+            match = pattern.search(css)
+            if match:
+                state[key] = float(match.group(1)) if key == "opacity" else int(match.group(1))
+        match = FONT_FAMILY.search(css)
+        if match:
+            state["family"] = match.group(1)
     except OSError:
         pass
     try:
@@ -59,6 +76,7 @@ def apply_state(state):
         css = ISLAND_RGBA.sub("rgba(24, 20, 31, %.2f)" % opacity, css)
         css = FONT_SIZE.sub("font-size: %dpx;" % state["font"], css, count=1)
         css = CSS_RADIUS.sub("border-radius: %dpx;" % radius, css, count=1)
+        css = FONT_FAMILY.sub('font-family: "%s"' % state["family"], css, count=1)
         open(WAYBAR_CSS, "w").write(css)
     except OSError:
         pass
@@ -70,10 +88,8 @@ def apply_state(state):
     except (OSError, ValueError):
         pass
     size = "%02x" % max(0, min(255, int(round(opacity * 255))))
-    for path, pattern, repl in (
-        (MAKO_CFG, MAKO_BG, "background-color=#1e1e2e" + size),
-        (FUZZEL_INI, FUZZEL_BG, "background=1e1e2e" + size),
-    ):
+    for path, pattern, repl in ((MAKO_CFG, MAKO_BG, "background-color=#1e1e2e" + size),
+                                (FUZZEL_INI, FUZZEL_BG, "background=1e1e2e" + size)):
         try:
             text = open(path).read()
             text = pattern.sub(repl, text)
@@ -85,6 +101,421 @@ def apply_state(state):
     subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
     subprocess.run(["systemctl", "--user", "restart", "mako"], check=False,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def set_accent(name):
+    gnome, hexcolor, rgb = ACCENTS[name]
+    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "accent-color", gnome],
+                   check=False)
+    for path in GTK_CSS:
+        try:
+            text = open(path).read()
+            text = re.sub(r"@define-color (\w+) #[0-9a-fA-F]{6};",
+                          lambda m: "@define-color %s #%s;" % (m.group(1), hexcolor), text)
+            open(path, "w").write(text)
+        except OSError:
+            pass
+    for path in (WAYBAR_CSS, os.path.join(HOME, ".config/mako/config"),
+                 os.path.join(HOME, ".config/fuzzel/fuzzel.ini")):
+        try:
+            text = open(path).read()
+            text = text.replace("8f36c9", hexcolor).replace("143, 54, 201", rgb)
+            open(path, "w").write(text)
+        except OSError:
+            pass
+    niri_edit(lambda t: re.sub(r'(\\n\\s*active-color )"#[0-9a-fA-F]{6}"',
+                               r'\\g<1>"#%s"' % hexcolor, t, count=1))
+    subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
+
+
+# ──────────────────────────────── niri config ───────────────────────────────
+
+def niri_edit(mutator):
+    try:
+        original = open(NIRI_CFG).read()
+    except OSError:
+        return False
+    try:
+        updated = mutator(original)
+        open(NIRI_CFG, "w").write(updated)
+        check = subprocess.run(["niri", "validate", "-c", NIRI_CFG],
+                               capture_output=True, text=True)
+        if check.returncode != 0:
+            raise RuntimeError(check.stderr.strip()[:200])
+        subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
+        return True
+    except Exception:
+        open(NIRI_CFG, "w").write(original)
+        subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
+        return False
+
+
+def niri_block(name):
+    try:
+        text = open(NIRI_CFG).read()
+    except OSError:
+        return ""
+    match = re.search(r"\n\s*%s\s*\{(.*?)\n\s*\}" % name, text, re.S)
+    return match.group(1) if match else ""
+
+
+def option_active(block, key):
+    return re.search(r"^\s*%s\s*$" % re.escape(key), block, re.M) is not None
+
+
+def toggle_option(block_name, key):
+    def mutator(text):
+        match = re.search(r"(\n\s*%s\s*\{)(.*?)(\n\s*\})" % block_name, text, re.S)
+        if not match:
+            return text
+        inner = match.group(2)
+        active = re.search(r"^\s*%s\s*$" % re.escape(key), inner, re.M)
+        commented = re.search(r"^\s*//\s*%s\s*$" % re.escape(key), inner, re.M)
+        if active:
+            inner = inner.replace(active.group(0), "        // " + key, 1)
+        elif commented:
+            inner = inner.replace(commented.group(0), "        " + key, 1)
+        else:
+            inner += "\n        " + key
+        return text.replace(match.group(0), match.group(1) + inner + match.group(3), 1)
+    return niri_edit(mutator)
+
+
+def current_gaps():
+    try:
+        match = re.search(r"\n\s*gaps (\d+)", open(NIRI_CFG).read())
+        return int(match.group(1)) if match else 12
+    except OSError:
+        return 12
+
+
+def set_gaps(value):
+    niri_edit(lambda t: re.sub(r"(\n\s*gaps )\d+", r"\g<1>%d" % value, t, count=1))
+
+
+def keyboard_layout():
+    match = re.search(r'\n\s*layout "([^"]*)"', open(NIRI_CFG).read()) if os.path.exists(NIRI_CFG) else None
+    return match.group(1) if match else "us"
+
+
+def set_keyboard_layout(value):
+    niri_edit(lambda t: re.sub(r'(\n\s*layout )"[^"]*"', r'\g<1>"%s"' % value, t, count=1))
+
+
+# ────────────────────────────────── вывод ───────────────────────────────────
+
+def outputs():
+    try:
+        result = subprocess.run(["niri", "msg", "--json", "outputs"],
+                                capture_output=True, text=True, timeout=5)
+        return json.loads(result.stdout or "{}")
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return {}
+
+
+def primary_output():
+    for name, info in outputs().items():
+        logical = info.get("logical") or {}
+        if logical.get("width"):
+            modes = []
+            for mode in info.get("modes") or []:
+                modes.append("%dx%d@%d" % (mode["width"], mode["height"],
+                                           round((mode.get("refresh_rate") or 0) / 1000)))
+            return name, "%dx%d" % (logical["width"], logical["height"]), logical.get("scale", 1.0), modes
+    return None, "—", 1.0, []
+
+
+def set_mode(rate):
+    name, _, _, _ = primary_output()
+    if not name:
+        return
+    subprocess.run(["niri", "msg", "output", name, "mode", "1920x1080@%d" % rate], check=False)
+
+
+def set_scale(scale):
+    name, _, _, _ = primary_output()
+    if name:
+        subprocess.run(["niri", "msg", "output", name, "scale", str(scale)], check=False)
+
+
+# ─────────────────────────────── обои: три источника ────────────────────────
+
+def wallpaper_current():
+    try:
+        line = open(WP_CFG).readline().strip()
+        kind, _, value = line.partition("|")
+        if kind == "WE":
+            return "Wallpaper Engine: %s" % value
+        return "файл: %s" % os.path.basename(value)
+    except OSError:
+        return "не заданы"
+
+
+def apply_wallpaper(kind, value):
+    os.makedirs(os.path.dirname(WP_CFG), exist_ok=True)
+    with open(WP_CFG, "w") as handle:
+        handle.write("%s|%s\n" % (kind, value))
+    subprocess.Popen([START_WP], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def image_candidates():
+    roots = [os.path.join(HOME, "Pictures"), os.path.join(HOME, "Downloads"),
+             os.path.join(HOME, ".local/share/wallpapers")]
+    found = []
+    for root in roots:
+        for base, _dirs, files in os.walk(root):
+            depth = base[len(root):].count(os.sep)
+            if depth > 2:
+                continue
+            for name in files:
+                if name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                    found.append(os.path.join(base, name))
+    return sorted(found)
+
+
+# ────────────────────────────────── меню ────────────────────────────────────
+
+def pick(prompt, options):
+    if not options:
+        return None
+    result = subprocess.run(
+        ["fuzzel", "--dmenu", "--lines", "14", "--width", "52", "--prompt", prompt + " > "],
+        input="\n".join(options) + "\n", capture_output=True, text=True)
+    return result.stdout.strip() or None
+
+
+def ask(prompt, default=""):
+    result = subprocess.run(
+        ["fuzzel", "--dmenu", "--lines", "1", "--width", "28", "--prompt", prompt + " > "],
+        input=default + "\n", capture_output=True, text=True)
+    return result.stdout.strip() or None
+
+
+def section_appearance(state):
+    while True:
+        choice = pick(ICONS["appearance"] + "  внешний вид", [
+            "Прозрачность: %d%%" % round(state["opacity"] * 100),
+            "Скругление: %d px" % state["radius"],
+            "Шрифт бара: %d px" % state["font"],
+            "Гарнитура: %s" % state["family"],
+            "Высота бара: %d px" % state["height"],
+            "Иконки: %s" % subprocess.run(["gsettings", "get", "org.gnome.desktop.interface",
+                                           "icon-theme"], capture_output=True,
+                                          text=True).stdout.strip().strip("'"),
+            "Цвет акцента",
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Прозрачность"):
+            value = pick("прозрачность", [str(v) + "%" for v in range(40, 101, 5)])
+            if value:
+                state["opacity"] = int(value.rstrip("%")) / 100
+                apply_state(state)
+        elif choice.startswith("Скругление"):
+            value = pick("скругление", [str(v) + " px" for v in range(6, 25, 2)])
+            if value:
+                state["radius"] = int(value.split()[0])
+                apply_state(state)
+        elif choice.startswith("Шрифт бара"):
+            value = pick("шрифт", [str(v) + " px" for v in range(10, 19)])
+            if value:
+                state["font"] = int(value.split()[0])
+                apply_state(state)
+        elif choice.startswith("Гарнитура"):
+            families = []
+            for name in ("GeistMono Nerd Font Propo", "GeistMono Nerd Font", "Geist",
+                         "JetBrainsMono Nerd Font", "Noto Sans", "Inter", "Cantarell"):
+                if subprocess.run(["fc-match", name], capture_output=True,
+                                  text=True).stdout.startswith(name.split()[0]):
+                    families.append(name)
+            value = pick("гарнитура", families)
+            if value:
+                state["family"] = value
+                apply_state(state)
+        elif choice.startswith("Высота"):
+            value = pick("высота", [str(v) + " px" for v in range(26, 49, 2)])
+            if value:
+                state["height"] = int(value.split()[0])
+                apply_state(state)
+        elif choice.startswith("Иконки"):
+            icons = sorted({n for d in ("/usr/share/icons", os.path.join(HOME, ".icons"),
+                                        os.path.join(HOME, ".local/share/icons"))
+                            if os.path.isdir(d) for n in os.listdir(d)
+                            if os.path.isdir(os.path.join(d, n))})
+            value = pick("иконки", icons)
+            if value:
+                subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
+                                "icon-theme", value], check=False)
+        elif choice.startswith("Цвет акцента"):
+            value = pick("акцент", list(ACCENTS))
+            if value:
+                set_accent(value)
+
+
+def section_layout():
+    while True:
+        text = open(NIRI_CFG).read() if os.path.exists(NIRI_CFG) else ""
+        centering = "always" if 'center-focused-column "always"' in text else (
+            "on-overflow" if 'center-focused-column "on-overflow"' in text else "never")
+        choice = pick(ICONS["layout"] + "  раскладка", [
+            "Отступы (gaps): %d px" % current_gaps(),
+            "Центрирование: %s" % centering,
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Отступы"):
+            value = pick("gaps", [str(v) + " px" for v in range(0, 33, 2)])
+            if value:
+                set_gaps(int(value.split()[0]))
+        elif choice.startswith("Центрирование"):
+            value = pick("центрирование", ["never", "on-overflow", "always"])
+            if value:
+                niri_edit(lambda t: re.sub(r'center-focused-column "[a-z-]+"',
+                                           'center-focused-column "%s"' % value, t, count=1))
+
+
+def section_screen():
+    while True:
+        name, geometry, scale, modes = primary_output()
+        rates = sorted({int(m.split("@")[1]) for m in modes}, reverse=True)
+        brightness = brightness_now()
+        choice = pick(ICONS["screen"] + "  экран", [
+            "Монитор: %s %s" % (name or "—", geometry),
+            "Частота: %s Гц" % (rates[0] if rates else "—"),
+            "Масштаб: %s" % scale,
+            "Яркость: %s%%" % (brightness if brightness is not None else "—"),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Монитор"):
+            pick("информация", ["%s: %s, scale %s" % (name or "—", geometry, scale)] + modes)
+        elif choice.startswith("Частота"):
+            value = pick("частота", ["%d Гц" % r for r in rates])
+            if value:
+                set_mode(int(value.split()[0]))
+        elif choice.startswith("Масштаб"):
+            value = pick("масштаб", ["1", "1.25", "1.5", "1.75", "2"])
+            if value:
+                set_scale(float(value))
+        elif choice.startswith("Яркость"):
+            value = ask("яркость", str(brightness or 60))
+            if value and value.isdigit():
+                brightness_set(max(0, min(100, int(value))))
+
+
+def section_wallpaper():
+    while True:
+        choice = pick(ICONS["wallpaper"] + "  обои", [
+            "Wallpaper Engine (галерея)",
+            "Из файла…",
+            "Из папок (Pictures/Downloads/Wallpapers)",
+            "Сейчас: %s" % wallpaper_current(),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Wallpaper Engine"):
+            subprocess.Popen(["python3", GALLERY], start_new_session=True)
+        elif choice.startswith("Из файла"):
+            result = subprocess.run(
+                ["zenity", "--file-selection", "--title=Обои",
+                 "--file-filter=Изображения | *.png *.jpg *.jpeg *.webp"],
+                capture_output=True, text=True)
+            path = result.stdout.strip()
+            if path:
+                apply_wallpaper("STATIC", path)
+        elif choice.startswith("Из папок"):
+            files = image_candidates()
+            if not files:
+                pick("нет картинок", ["В Pictures/Downloads/Wallpapers ничего не нашлось"])
+                continue
+            labels = {os.path.relpath(f, HOME): f for f in files}
+            value = pick("обои из папок", list(labels))
+            if value:
+                apply_wallpaper("STATIC", labels[value])
+
+
+def section_keys():
+    while True:
+        choice = pick(ICONS["keys"] + "  клавиши", [
+            "Показать список хоткеев",
+            "Открыть конфиг в micro",
+            "Оверлей хоткеев niri",
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Показать список"):
+            try:
+                text = open(NIRI_CFG).read()
+            except OSError:
+                continue
+            binds = set()
+            for line in text.splitlines():
+                match = re.match(r"^\s{4}([A-Za-z0-9+_-]+)(?:\s+[^{]*)?\{\s*([a-zA-Z-]+)", line)
+                if match:
+                    binds.add("%-26s %s" % (match.group(1), match.group(2)))
+            pick("хоткеи (Esc — закрыть)", sorted(binds))
+        elif choice.startswith("Открыть конфиг"):
+            subprocess.Popen(["kitty", "-e", "micro", NIRI_CFG], start_new_session=True)
+        elif choice.startswith("Оверлей"):
+            subprocess.run(["niri", "msg", "action", "show-hotkey-overlay"], check=False)
+
+
+def section_input():
+    while True:
+        pad, kb = niri_block("touchpad"), niri_block("keyboard")
+        choice = pick(ICONS["input"] + "  ввод", [
+            "Раскладка: %s" % keyboard_layout(),
+            "Тап по тачпаду: %s" % ("вкл" if option_active(pad, "tap") else "выкл"),
+            "Натуральный скролл: %s" % ("вкл" if option_active(pad, "natural-scroll") else "выкл"),
+            "Отключать тачпад при наборе: %s" % ("вкл" if option_active(pad, "dwt") else "выкл"),
+            "Numlock: %s" % ("вкл" if option_active(kb, "numlock") else "выкл"),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Раскладка"):
+            value = pick("раскладка", ["us", "us,ru", "us,ru,ua", "ru", "us,de", "us,fr"])
+            if value:
+                set_keyboard_layout(value)
+        elif choice.startswith("Тап"):
+            toggle_option("touchpad", "tap")
+        elif choice.startswith("Натуральный"):
+            toggle_option("touchpad", "natural-scroll")
+        elif choice.startswith("Отключать"):
+            toggle_option("touchpad", "dwt")
+        elif choice.startswith("Numlock"):
+            toggle_option("keyboard", "numlock")
+
+
+def section_system():
+    while True:
+        profiles = power_profiles()
+        items = []
+        if profiles:
+            try:
+                current = subprocess.run(["powerprofilesctl", "get"], capture_output=True,
+                                         text=True, timeout=5).stdout.strip()
+            except (OSError, subprocess.TimeoutExpired):
+                current = "?"
+            items.append("Профиль питания: %s" % current)
+        items += ["Перезагрузить waybar", "Перечитать конфиг niri", BACK]
+        choice = pick(ICONS["system"] + "  система", items)
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Профиль питания"):
+            value = pick("профиль питания", profiles)
+            if value:
+                subprocess.run(["powerprofilesctl", "set", value], check=False)
+        elif choice.startswith("Перезагрузить waybar"):
+            subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
+        elif choice.startswith("Перечитать"):
+            subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
 
 
 def brightness_now():
@@ -113,162 +544,6 @@ def brightness_set(percent):
     subprocess.run(["brightnessctl", "set", "%d%%" % percent], check=False)
 
 
-def pick(prompt, options):
-    if not options:
-        return None
-    result = subprocess.run(
-        ["fuzzel", "--dmenu", "--lines", "12", "--width", "44", "--prompt", prompt + " > "],
-        input="\n".join(options) + "\n", capture_output=True, text=True,
-    )
-    return result.stdout.strip() or None
-
-
-def ask(prompt, default=""):
-    result = subprocess.run(
-        ["fuzzel", "--dmenu", "--lines", "1", "--width", "24", "--prompt", prompt + " > "],
-        input=default + "\n", capture_output=True, text=True,
-    )
-    return result.stdout.strip() or None
-
-
-MENU = "меню"
-BACK = "  назад"
-
-ICONS = {
-    "внешний вид": "",
-    "раскладка": "",
-    "экран": "",
-    "обои": "",
-    "клавиши": "",
-    "ввод": "",
-    "система": "",
-}
-
-
-def niri_edit(mutator):
-    """Правит конфиг niri с бэкапом: при ошибке валидации всё откатывается."""
-    original = open(NIRI_CFG).read()
-    try:
-        updated = mutator(original)
-        open(NIRI_CFG, "w").write(updated)
-        check = subprocess.run(["niri", "validate", "-c", NIRI_CFG],
-                               capture_output=True, text=True)
-        if check.returncode != 0:
-            raise RuntimeError(check.stderr.strip()[:200])
-        subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
-        return True
-    except Exception:
-        open(NIRI_CFG, "w").write(original)
-        subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
-        return False
-
-
-def niri_block(name):
-    """Возвращает содержимое блока name { ... } из конфига niri."""
-    text = open(NIRI_CFG).read()
-    match = re.search(r"\n\s*%s\s*\{(.*?)\n\s*\}" % name, text, re.S)
-    return match.group(1) if match else ""
-
-
-def option_active(block, key):
-    return re.search(r"^\s*%s\s*$" % re.escape(key), block, re.M) is not None
-
-
-def toggle_option(block_name, key):
-    def mutator(text):
-        match = re.search(r"(\n\s*%s\s*\{)(.*?)(\n\s*\})" % block_name, text, re.S)
-        if not match:
-            return text
-        inner = match.group(2)
-        active = re.search(r"^\s*%s\s*$" % re.escape(key), inner, re.M)
-        commented = re.search(r"^\s*//\s*%s\s*$" % re.escape(key), inner, re.M)
-        if active:
-            inner = inner.replace(active.group(0), "        // " + key, 1)
-        elif commented:
-            inner = inner.replace(commented.group(0), "        " + key, 1)
-        else:
-            inner += "\n        " + key
-        return text.replace(match.group(0), match.group(1) + inner + match.group(3), 1)
-    return niri_edit(mutator)
-
-
-def set_gaps(value):
-    return niri_edit(lambda text: re.sub(r"(\n\s*gaps )\d+", r"\g<1>%d" % value, text, count=1))
-
-
-def current_gaps():
-    match = re.search(r"\n\s*gaps (\d+)", open(NIRI_CFG).read())
-    return int(match.group(1)) if match else 12
-
-
-def section_appearance(state):
-    while True:
-        choice = pick(ICONS["внешний вид"] + "  внешний вид", [
-            "Прозрачность: %d%%" % round(state["opacity"] * 100),
-            "Скругление: %d px" % state["radius"],
-            "Шрифт бара: %d px" % state["font"],
-            "Высота бара: %d px" % state["height"],
-            BACK,
-        ])
-        if choice is None or choice == BACK:
-            return
-        if choice.startswith("Прозрачность"):
-            value = pick("прозрачность", [str(v) + "%" for v in range(40, 101, 5)])
-            if value:
-                state["opacity"] = int(value.rstrip("%")) / 100
-                apply_state(state)
-        elif choice.startswith("Скругление"):
-            value = pick("скругление", [str(v) + " px" for v in range(6, 25, 2)])
-            if value:
-                state["radius"] = int(value.split()[0])
-                apply_state(state)
-        elif choice.startswith("Шрифт"):
-            value = pick("шрифт", [str(v) + " px" for v in range(10, 19)])
-            if value:
-                state["font"] = int(value.split()[0])
-                apply_state(state)
-        elif choice.startswith("Высота"):
-            value = pick("высота", [str(v) + " px" for v in range(26, 49, 2)])
-            if value:
-                state["height"] = int(value.split()[0])
-                apply_state(state)
-
-
-def section_screen():
-    while True:
-        now = brightness_now()
-        choice = pick("экран", [
-            "Яркость: %s%%" % (now if now is not None else "—"),
-            "Монитор: DP-3 (1920×1080@180)",
-            BACK,
-        ])
-        if choice is None or choice == BACK:
-            return
-        if choice.startswith("Яркость"):
-            value = ask("яркость", str(now if now is not None else 60))
-            if value and value.isdigit():
-                brightness_set(max(0, min(100, int(value))))
-
-
-def section_wallpaper():
-    current = ""
-    try:
-        line = open(WALLPAPER_CFG).readline().strip()
-        current = line.split("|", 1)[1] if "|" in line else line
-    except OSError:
-        pass
-    while True:
-        choice = pick("обои", [
-            "Галерея обоев",
-            "Текущие: %s" % (current or "не заданы"),
-            BACK,
-        ])
-        if choice is None or choice == BACK:
-            return
-        if choice.startswith("Галерея"):
-            subprocess.Popen(["python3", GALLERY], start_new_session=True)
-
-
 def power_profiles():
     try:
         out = subprocess.run(["powerprofilesctl", "list"], capture_output=True,
@@ -279,128 +554,23 @@ def power_profiles():
         return []
 
 
-def section_system():
-    while True:
-        profiles = power_profiles()
-        items = []
-        if profiles:
-            try:
-                current = subprocess.run(["powerprofilesctl", "get"], capture_output=True,
-                                         text=True, timeout=5).stdout.strip()
-            except (OSError, subprocess.TimeoutExpired):
-                current = "?"
-            items.append("Профиль питания: %s" % current)
-        items += ["Перезагрузить waybar", "Перечитать конфиг niri", BACK]
-
-        choice = pick("система", items)
-        if choice is None or choice == BACK:
-            return
-        if choice.startswith("Профиль питания"):
-            value = pick("профиль питания", profiles)
-            if value:
-                subprocess.run(["powerprofilesctl", "set", value], check=False)
-        elif choice.startswith("Перезагрузить waybar"):
-            subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
-        elif choice.startswith("Перечитать"):
-            subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
-
-
-
-def section_layout():
-    while True:
-        gaps = current_gaps()
-        choice = pick(ICONS["раскладка"] + "  раскладка", [
-            "Отступы (gaps): %d px" % gaps,
-            "Центрировать колонку: %s" % (
-                "да" if "center-focused-column \"always\"" in open(NIRI_CFG).read()
-                else "on-overflow" if "on-overflow" in open(NIRI_CFG).read() else "нет"),
-            BACK,
-        ])
-        if choice is None or choice == BACK:
-            return
-        if choice.startswith("Отступы"):
-            value = pick("gaps", [str(v) + " px" for v in range(0, 33, 2)])
-            if value:
-                set_gaps(int(value.split()[0]))
-        elif choice.startswith("Центрировать"):
-            value = pick("центрирование", ["нет", "on-overflow", "всегда"])
-            if value:
-                target = {"нет": "never", "on-overflow": "on-overflow", "всегда": "always"}[value]
-                niri_edit(lambda t: re.sub(r'center-focused-column "[a-z-]+"',
-                                           'center-focused-column "%s"' % target, t, count=1))
-
-
-def section_keys():
-    while True:
-        choice = pick(ICONS["клавиши"] + "  клавиши", [
-            "Показать список хоткеев",
-            "Открыть конфиг в редакторе",
-            "Оверлей хоткеев niri",
-            BACK,
-        ])
-        if choice is None or choice == BACK:
-            return
-        text = open(NIRI_CFG).read()
-        if choice.startswith("Показать список"):
-            binds = []
-            for line in text.splitlines():
-                match = re.match(r"^\s{4}([A-Za-z0-9+_-]+)(?:\s+[^{]*)?\{\s*([a-zA-Z-]+)", line)
-                if match:
-                    binds.append((match.group(1), match.group(2)))
-            pick("хоткеи (Esc — закрыть)",
-                 ["%-26s %s" % b for b in sorted(set(binds))])
-        elif choice.startswith("Открыть конфиг"):
-            editor = "micro" if subprocess.run(["command", "-v", "micro"],
-                                               capture_output=True).returncode == 0 else "nano"
-            subprocess.Popen(["kitty", "-e", editor, NIRI_CFG], start_new_session=True)
-        elif choice.startswith("Оверлей"):
-            subprocess.run(["niri", "msg", "action", "show-hotkey-overlay"], check=False)
-
-
-def section_input():
-    while True:
-        pad = niri_block("touchpad")
-        kb = niri_block("keyboard")
-        items = []
-        for key, label in (("tap", "Тап по тачпаду"), ("natural-scroll", "Натуральный скролл"),
-                           ("dwt", "Отключать тачпад при наборе")):
-            items.append("%s: %s" % (label, "вкл" if option_active(pad, key) else "выкл"))
-        items.append("Numlock: %s" % ("вкл" if option_active(kb, "numlock") else "выкл"))
-        items.append(BACK)
-        choice = pick(ICONS["ввод"] + "  ввод", items)
-        if choice is None or choice == BACK:
-            return
-        if choice.startswith("Тап"):
-            toggle_option("touchpad", "tap")
-        elif choice.startswith("Натуральный"):
-            toggle_option("touchpad", "natural-scroll")
-        elif choice.startswith("Отключать"):
-            toggle_option("touchpad", "dwt")
-        elif choice.startswith("Numlock"):
-            toggle_option("keyboard", "numlock")
-
-
-def notify_error(text):
-    subprocess.run(["notify-send", "-a", "settings", "Не удалось применить", text],
-                   check=False)
-
-
 def main():
     if "--dump" in sys.argv:
-        state = read_state()
-        print("состояние:", state, "| яркость:", brightness_now())
+        print("состояние:", read_state())
+        print("монитор:", primary_output()[:3], "| яркость:", brightness_now())
+        print("раскладка:", keyboard_layout(), "| обои:", wallpaper_current())
         return
 
     state = read_state()
     while True:
         choice = pick("настройки", [
-            ICONS["внешний вид"] + "  Внешний вид",
-            ICONS["раскладка"] + "  Раскладка",
-            ICONS["экран"] + "  Экран",
-            ICONS["обои"] + "  Обои",
-            ICONS["клавиши"] + "  Клавиши",
-            ICONS["ввод"] + "  Ввод",
-            ICONS["система"] + "  Система",
+            ICONS["appearance"] + "  Внешний вид",
+            ICONS["layout"] + "  Раскладка",
+            ICONS["screen"] + "  Экран",
+            ICONS["wallpaper"] + "  Обои",
+            ICONS["keys"] + "  Клавиши",
+            ICONS["input"] + "  Ввод",
+            ICONS["system"] + "  Система",
             "Закрыть",
         ])
         if choice is None or choice == "Закрыть":
