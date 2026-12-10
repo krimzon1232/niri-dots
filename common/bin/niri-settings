@@ -229,7 +229,7 @@ def set_accent(name, hexcolor=None):
         pass
     try:
         text = open(os.path.join(HOME, ".config/fuzzel/fuzzel.ini")).read()
-        text = re.sub(r"^(selection|border)=[0-9a-fA-F]{6}([0-9a-fA-F]{2})$",
+        text = re.sub(r"^(selection|border|prompt|input)=[0-9a-fA-F]{6}([0-9a-fA-F]{2})$",
                       lambda m: "%s=%s%s" % (m.group(1), hexcolor, m.group(2)), text, flags=re.M)
         open(os.path.join(HOME, ".config/fuzzel/fuzzel.ini"), "w").write(text)
     except OSError:
@@ -667,9 +667,14 @@ def section_appearance(state):
                 subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
                                 "icon-theme", value], check=False)
         elif choice.startswith("Цвет акцента"):
-            value = pick("акцент", list(ACCENTS))
+            items = []
+            for name, (_gnome, hexcolor, _rgb) in ACCENTS.items():
+                items.append(("%s  #%s" % (name, hexcolor), swatch(hexcolor)))
+            items.append(("свой цвет…", swatch(accent_hex(current_accent()))))
+            value = pick("акцент", items)
             if value:
-                set_accent(value)
+                name = value.split()[0]
+                set_accent("свой" if name.startswith("свой") else name)
 
 
 def section_layout():
