@@ -179,6 +179,6 @@
     "custom/settings": {
         "format": "",
         "tooltip": false,
-        "on-click": "/home/krim/.local/bin/niri-settings"
+        "on-click": "__HOME__/.local/bin/niri-settings"
     }
 }

@@ -160,7 +160,9 @@ def _rewrite_kdeglobals(hexcolor):
         out.append(line)
     if "[General]" not in out and "AccentColor" not in "\n".join(out):
         out.append("[General]")
-    if not any(l.startswith("AccentColor=") for l in out):
+    if any(l.startswith("AccentColor=") for l in out):
+        out = ["AccentColor=" + rgb if l.startswith("AccentColor=") else l for l in out]
+    else:
         idx = out.index("[General]") + 1 if "[General]" in out else len(out)
         out.insert(idx, "AccentColor=" + rgb)
     open(path, "w").write("\n".join(out) + "\n")
@@ -184,9 +186,18 @@ def set_accent(name, hexcolor=None):
     old_name = current_accent()
     old_hex, old_rgb = accent_hex(old_name), accent_rgb(old_name)
     hexcolor, rgb = accent_hex(name), accent_rgb(name)
-    if name in ACCENTS:
-        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
-                        "accent-color", ACCENTS[name][0]], check=False)
+    gnome_names = {
+        "blue": "3584e4", "teal": "2190a4", "green": "3a944a", "yellow": "c88800",
+        "orange": "ed5b00", "red": "e62d42", "pink": "d56199", "purple": "9141ac",
+        "slate": "6f8396",
+    }
+    target = tuple(int(hexcolor[i:i + 2], 16) for i in (0, 2, 4))
+    def _dist(value):
+        rgbv = tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
+        return sum((a - b) ** 2 for a, b in zip(target, rgbv))
+    nearest = min(gnome_names, key=lambda key: _dist(gnome_names[key]))
+    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
+                    "accent-color", nearest], check=False)
 
     # GTK3/GTK4 — явно переписываем блок (раньше затирался и fg-цвет)
     gtk_block = """/* акцент под палитру niri/waybar */

@@ -6,6 +6,33 @@
 
 ![бар](docs/bar.png)
 
+## Установка одной командой
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/krimzon1232/niri-dots/main/bootstrap.sh | bash
+```
+
+Скрипт скачивает репозиторий во временный каталог и запускает `install.sh`:
+он сам определяет ноутбук/десктоп (по батарее), монитор и режим через
+`niri msg outputs`, делает бэкап существующих конфигов в
+`~/.config/.dotfiles-backup-*` и раскладывает то, что уже лежит в репозитории.
+
+Полезные варианты:
+
+```bash
+# только конфиги, без установки пакетов (по умолчанию)
+curl -fsSL .../bootstrap.sh | bash
+
+# вместе с пакетами (нужен sudo)
+curl -fsSL .../bootstrap.sh | bash -s -- --packages
+
+# посмотреть, что будет сделано
+curl -fsSL .../bootstrap.sh | bash -s -- --dry-run
+```
+
+Требования: Arch Linux (или совместимый), Wayland-сессия niri, `bash`, `curl`.
+
+
 ## Что внутри
 
 | Компонент | Файлы |
