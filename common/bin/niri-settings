@@ -993,23 +993,40 @@ def section_input():
             toggle_option("keyboard", "numlock")
 
 
+def notify(summary, body=""):
+    subprocess.run(["notify-send", "-a", "settings", summary, body], check=False)
+
+
 def section_cursor():
     while True:
+        themes = cursor_themes()
         choice = pick(ICONS["cursor"] + "  курсоры", [
             "Тема: %s" % cursor_theme(),
             "Размер: %d px" % cursor_size(),
+            "Установлено тем: %d" % len(themes),
             BACK,
         ])
         if choice is None or choice == BACK:
             return
         if choice.startswith("Тема"):
-            value = pick("тема курсоров", cursor_themes())
+            if len(themes) <= 1:
+                pick("темы курсоров", [
+                    "Установлена одна тема: %s" % (themes[0] if themes else "не найдено"),
+                    "Ещё темы: pacman -S bibata-cursor-theme",
+                ])
+            value = pick("тема курсоров", themes)
             if value:
                 set_cursor(name=value)
+                notify("Курсор: %s" % value,
+                       "Полностью применится после перезахода в сессию")
         elif choice.startswith("Размер"):
             value = pick("размер курсора", ["%d px" % v for v in (20, 24, 28, 32, 40, 48, 56)])
             if value:
                 set_cursor(size=int(value.split()[0]))
+                notify("Курсор: %s px" % value.split()[0],
+                       "Полностью применится после перезахода в сессию")
+        elif choice.startswith("Установлено"):
+            pick("темы курсоров", themes or ["не найдено"])
 
 
 def section_system():
