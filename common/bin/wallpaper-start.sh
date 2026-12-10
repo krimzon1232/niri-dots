@@ -47,10 +47,18 @@ outs=$(niri msg outputs 2>/dev/null | sed -n 's/^Output ".*" (\(.*\))$/\1/p')
 
 # имя процесса обрезано до 15 символов, поэтому -x по полному имени не срабатывал
 # (из-за этого рендереры наслаивались друг на друга)
+# Останавливаем предыдущий рендерер. we-pause-watch может держать его в SIGSTOP,
+# поэтому сначала CONT, затем TERM, затем KILL — иначе процесс не умирает.
+for _name in linux-wallpaperengine swaybg mpvpaper; do
+    pkill -CONT -x "$_name" 2>/dev/null
+    pkill -TERM -x "$_name" 2>/dev/null
+done
 pkill -CONT -f 'linux-wallpaperengine --assets-dir' 2>/dev/null
 pkill -f 'linux-wallpaperengine --assets-dir' 2>/dev/null
-pkill -x swaybg 2>/dev/null
-sleep 0.2
+sleep 0.3
+for _name in linux-wallpaperengine swaybg mpvpaper; do
+    pkill -KILL -x "$_name" 2>/dev/null
+done
 
 case "$kind" in
     WE)
@@ -80,8 +88,8 @@ case "$kind" in
         ;;
     VIDEO)
         if [ -n "$VIDEO_BIN" ] && [ -f "$value" ]; then
-            # -f: демонизируется, -l background: под всеми окнами
-            exec "$VIDEO_BIN" -f -l background \
+            # без -f: процесс остаётся дочерним, его легко прибить при переключении
+            exec "$VIDEO_BIN" -l background \
                 -o "no-audio loop hwdec=auto panscan=1.0" '*' "$value"
         fi
         # mpvpaper нет или файл не найден — показываем первый кадр статикой
