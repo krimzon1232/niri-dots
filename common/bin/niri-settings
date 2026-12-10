@@ -234,6 +234,30 @@ def _rewrite_kdeglobals(hexcolor):
     open(path, "w").write("\n".join(out) + "\n")
 
 
+def _rewrite_qt6ct(hexcolor):
+    """Пересобирает палитру qt6ct: тёмная база + акцент в Highlight/Link."""
+    base = "/usr/share/qt6ct/colors/darker.conf"
+    if not os.path.exists(base):
+        return
+    target = os.path.join(HOME, ".config/qt6ct/colors/niri-dots.conf")
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    accent = "#ff" + hexcolor
+    out = []
+    for line in open(base).read().splitlines():
+        if line.startswith(("active_colors=", "inactive_colors=", "disabled_colors=")):
+            key, _, values = line.partition("=")
+            parts = [part.strip() for part in values.split(",")]
+            if len(parts) >= 14:
+                parts[10] = accent
+                if key == "active_colors=":
+                    parts[11] = "#ffffffff"
+                parts[12] = accent
+                parts[13] = "#ffbf8bea"
+                line = key + "=" + ", ".join(parts)
+        out.append(line)
+    open(target, "w").write("\n".join(out) + "\n")
+
+
 def set_accent(name, hexcolor=None):
     if name == "свой":
         entered = hexcolor
@@ -317,6 +341,7 @@ def set_accent(name, hexcolor=None):
                                r'\g<1>"#%s"' % hexcolor, t, count=1))
 
     _rewrite_kdeglobals(hexcolor)
+    _rewrite_qt6ct(hexcolor)
 
     os.makedirs(os.path.dirname(ACCENT_STATE), exist_ok=True)
     with open(ACCENT_STATE, "w") as handle:
