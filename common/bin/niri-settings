@@ -841,7 +841,7 @@ def section_appearance(state):
             if value:
                 subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
                                 "icon-theme", value], check=False)
-        elif choice.startswith("Курсоры"):
+        elif "Курсоры" in choice:
             section_cursor()
         elif choice.startswith("Цвет акцента"):
             items = []
