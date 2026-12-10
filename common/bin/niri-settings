@@ -472,6 +472,32 @@ def cursor_size():
         return 24
 
 
+ENV_D = os.path.join(HOME, ".config/environment.d/niri-dots.conf")
+
+
+def _write_environment_d(theme, size):
+    """XCURSOR_* нужны самому композитору (он рисует курсор), а environment{}
+    в niri применяется только к запускаемым приложениям — поэтому дублируем сюда."""
+    os.makedirs(os.path.dirname(ENV_D), exist_ok=True)
+    current = {}
+    try:
+        for line in open(ENV_D):
+            if "=" in line and not line.strip().startswith("#"):
+                key, _, value = line.partition("=")
+                current[key.strip()] = value.strip()
+    except OSError:
+        pass
+    if theme:
+        current["XCURSOR_THEME"] = theme
+    if size:
+        current["XCURSOR_SIZE"] = str(size)
+    current.setdefault("XCURSOR_THEME", cursor_theme())
+    current.setdefault("XCURSOR_SIZE", str(cursor_size()))
+    with open(ENV_D, "w") as handle:
+        for key, value in sorted(current.items()):
+            handle.write("%s=%s\n" % (key, value))
+
+
 def set_cursor(name=None, size=None):
     if name:
         subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
@@ -481,6 +507,8 @@ def set_cursor(name=None, size=None):
                         "cursor-size", str(size)], check=False)
     subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-size",
                     str(cursor_size())], check=False)
+
+    _write_environment_d(name, size)
 
     # сессия (niri + Qt/GTK, запущенные из него) читает XCURSOR_* из environment
     def mutator(text):
