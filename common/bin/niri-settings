@@ -1,23 +1,18 @@
 #!/usr/bin/env python3
-"""niri-settings — небольшая панель настроек для niri + waybar + mako + fuzzel.
+"""niri-settings — меню настроек на fuzzel (без GTK-окна).
 
-Правит ровно те параметры, которые отвечают за «стеклянный» вид:
-прозрачность поверхностей, радиус скругления, размер и высоту бара.
-Изменения применяются на лету (waybar перечитывается по SIGUSR2, mako
-перезапускается), fuzzel подхватит при следующем открытии.
+Разделы: Внешний вид / Экран / Обои / Система.
+Всё рисуется fuzzel'ом, поэтому выглядит как остальные меню (стекло + фиолетовый
+акцент) и работает в любом Wayland-композиторе.
 
-Запуск: niri-settings   (или иконка-шестерёнка в баре)
+    niri-settings            открыть меню
+    niri-settings --dump     показать текущие значения (для отладки)
 """
 import json
 import os
 import re
 import subprocess
-
-import gi
-
-gi.require_version("Gtk", "4.0")
-gi.require_version("Adw", "1")
-from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+import sys
 
 HOME = os.path.expanduser("~")
 WAYBAR_CSS = os.path.join(HOME, ".config/waybar/style.css")
@@ -25,6 +20,7 @@ WAYBAR_CFG = os.path.join(HOME, ".config/waybar/config.jsonc")
 MAKO_CFG = os.path.join(HOME, ".config/mako/config")
 FUZZEL_INI = os.path.join(HOME, ".config/fuzzel/fuzzel.ini")
 GALLERY = os.path.join(HOME, ".local/bin/wallpaper-gallery.py")
+WALLPAPER_CFG = os.path.join(HOME, ".config/wallpaper/current")
 
 ISLAND_RGBA = re.compile(r"rgba\(24, 20, 31, ([\d.]+)\)")
 CSS_RADIUS = re.compile(r"border-radius: (\d+)px;")
@@ -33,48 +29,38 @@ MAKO_BG = re.compile(r"^background-color=#1e1e2e([0-9a-fA-F]{2})$", re.M)
 FUZZEL_BG = re.compile(r"^background=1e1e2e([0-9a-fA-F]{2})$", re.M)
 
 
-def alpha_to_255(value):
-    return max(0, min(255, int(round(float(value) * 255))))
-
-
 def read_state():
     state = {"opacity": 0.70, "radius": 14, "font": 13, "height": 34}
     try:
         css = open(WAYBAR_CSS).read()
-        match = ISLAND_RGBA.search(css)
-        if match:
-            state["opacity"] = float(match.group(1))
-        match = FONT_SIZE.search(css)
-        if match:
-            state["font"] = int(match.group(1))
-        match = CSS_RADIUS.search(css)
-        if match:
-            state["radius"] = int(match.group(1))
+        m = ISLAND_RGBA.search(css)
+        if m:
+            state["opacity"] = float(m.group(1))
+        m = FONT_SIZE.search(css)
+        if m:
+            state["font"] = int(m.group(1))
+        m = CSS_RADIUS.search(css)
+        if m:
+            state["radius"] = int(m.group(1))
     except OSError:
         pass
     try:
-        config = json.load(open(WAYBAR_CFG))
-        state["height"] = int(config.get("height", 34))
+        state["height"] = int(json.load(open(WAYBAR_CFG)).get("height", 34))
     except (OSError, ValueError):
         pass
     return state
 
 
-def set_radius_island(text, radius):
-    """Меняет радиус только у «островков» (первое объявление в CSS)."""
-    return re.sub(r"border-radius: \d+px;", "border-radius: %dpx;" % radius, text, count=1)
-
-
 def apply_state(state):
-    opacity = state["opacity"]
-    radius = state["radius"]
-
-    css = open(WAYBAR_CSS).read()
-    css = ISLAND_RGBA.sub("rgba(24, 20, 31, %s)" % ("%.2f" % opacity), css)
-    css = re.sub(r"font-size: \d+px;", "font-size: %dpx;" % state["font"], css, count=1)
-    css = set_radius_island(css, radius)
-    open(WAYBAR_CSS, "w").write(css)
-
+    opacity, radius = state["opacity"], state["radius"]
+    try:
+        css = open(WAYBAR_CSS).read()
+        css = ISLAND_RGBA.sub("rgba(24, 20, 31, %.2f)" % opacity, css)
+        css = FONT_SIZE.sub("font-size: %dpx;" % state["font"], css, count=1)
+        css = CSS_RADIUS.sub("border-radius: %dpx;" % radius, css, count=1)
+        open(WAYBAR_CSS, "w").write(css)
+    except OSError:
+        pass
     try:
         config = json.load(open(WAYBAR_CFG))
         config["height"] = state["height"]
@@ -82,141 +68,201 @@ def apply_state(state):
         open(WAYBAR_CFG, "a").write("\n")
     except (OSError, ValueError):
         pass
-
-    size = "%02x" % alpha_to_255(opacity)
-    try:
-        mako = open(MAKO_CFG).read()
-        mako = MAKO_BG.sub("background-color=#1e1e2e" + size, mako)
-        mako = re.sub(r"^border-radius=\d+$", "border-radius=%d" % radius, mako, flags=re.M)
-        open(MAKO_CFG, "w").write(mako)
-    except OSError:
-        pass
-
-    try:
-        fuzzel = open(FUZZEL_INI).read()
-        fuzzel = FUZZEL_BG.sub("background=1e1e2e" + size, fuzzel)
-        fuzzel = re.sub(r"^radius=\d+$", "radius=%d" % radius, fuzzel, flags=re.M)
-        open(FUZZEL_INI, "w").write(fuzzel)
-    except OSError:
-        pass
-
-    # применяем живьём
+    size = "%02x" % max(0, min(255, int(round(opacity * 255))))
+    for path, pattern, repl in (
+        (MAKO_CFG, MAKO_BG, "background-color=#1e1e2e" + size),
+        (FUZZEL_INI, FUZZEL_BG, "background=1e1e2e" + size),
+    ):
+        try:
+            text = open(path).read()
+            text = pattern.sub(repl, text)
+            text = re.sub(r"^border-radius=\d+$", "border-radius=%d" % radius, text, flags=re.M)
+            text = re.sub(r"^radius=\d+$", "radius=%d" % radius, text, flags=re.M)
+            open(path, "w").write(text)
+        except OSError:
+            pass
     subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
-    subprocess.run(
-        ["systemctl", "--user", "restart", "mako"], check=False,
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    subprocess.run(["systemctl", "--user", "restart", "mako"], check=False,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def brightness_now():
+    try:
+        raw = subprocess.run(["ddcutil", "--display", "1", "getvcp", "10", "--terse"],
+                             capture_output=True, text=True, timeout=10).stdout.split()
+        if len(raw) >= 5:
+            return int(raw[3]) * 100 // max(1, int(raw[4]))
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        pass
+    try:
+        raw = subprocess.run(["brightnessctl", "-m"], capture_output=True, text=True,
+                             timeout=5).stdout.split(",")
+        if len(raw) >= 4:
+            return int(raw[3].rstrip("%"))
+    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError):
+        pass
+    return None
+
+
+def brightness_set(percent):
+    script = os.path.join(HOME, ".local/bin/brightness-ddc")
+    if os.path.exists(script):
+        subprocess.run([script, "apply", str(percent)], check=False)
+        return
+    subprocess.run(["brightnessctl", "set", "%d%%" % percent], check=False)
+
+
+def pick(prompt, options):
+    if not options:
+        return None
+    result = subprocess.run(
+        ["fuzzel", "--dmenu", "--lines", "12", "--width", "44", "--prompt", prompt + " > "],
+        input="\n".join(options) + "\n", capture_output=True, text=True,
     )
+    return result.stdout.strip() or None
 
 
-class Settings:
-    """Собирает окно настроек; использует Gtk.Application (надёжнее в Wayland)."""
+def ask(prompt, default=""):
+    result = subprocess.run(
+        ["fuzzel", "--dmenu", "--lines", "1", "--width", "24", "--prompt", prompt + " > "],
+        input=default + "\n", capture_output=True, text=True,
+    )
+    return result.stdout.strip() or None
 
-    def __init__(self):
-        self.state = read_state()
-        self._pending = None
 
-    def schedule_apply(self):
-        if self._pending:
-            GLib.source_remove(self._pending)
-        self._pending = GLib.timeout_add(350, self.flush)
+MENU = "меню"
+BACK = "← назад"
 
-    def flush(self):
-        self._pending = None
-        apply_state(self.state)
-        return False
 
-    def build(self, application):
-        window = Adw.ApplicationWindow(application=application, title="Настройки niri")
-        window.set_default_size(520, 560)
+def section_appearance(state):
+    while True:
+        choice = pick("внешний вид", [
+            "Прозрачность: %d%%" % round(state["opacity"] * 100),
+            "Скругление: %d px" % state["radius"],
+            "Шрифт бара: %d px" % state["font"],
+            "Высота бара: %d px" % state["height"],
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Прозрачность"):
+            value = pick("прозрачность", [str(v) + "%" for v in range(40, 101, 5)])
+            if value:
+                state["opacity"] = int(value.rstrip("%")) / 100
+                apply_state(state)
+        elif choice.startswith("Скругление"):
+            value = pick("скругление", [str(v) + " px" for v in range(6, 25, 2)])
+            if value:
+                state["radius"] = int(value.split()[0])
+                apply_state(state)
+        elif choice.startswith("Шрифт"):
+            value = pick("шрифт", [str(v) + " px" for v in range(10, 19)])
+            if value:
+                state["font"] = int(value.split()[0])
+                apply_state(state)
+        elif choice.startswith("Высота"):
+            value = pick("высота", [str(v) + " px" for v in range(26, 49, 2)])
+            if value:
+                state["height"] = int(value.split()[0])
+                apply_state(state)
 
-        header = Adw.HeaderBar()
-        toolbar = Adw.ToolbarView()
-        toolbar.add_top_bar(header)
-        window.set_content(toolbar)
 
-        page = Adw.PreferencesPage()
-        toolbar.set_content(page)
+def section_screen():
+    while True:
+        now = brightness_now()
+        choice = pick("экран", [
+            "Яркость: %s%%" % (now if now is not None else "—"),
+            "Монитор: DP-3 (1920×1080@180)",
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Яркость"):
+            value = ask("яркость", str(now if now is not None else 60))
+            if value and value.isdigit():
+                brightness_set(max(0, min(100, int(value))))
 
-        glass = Adw.PreferencesGroup(title="Стекло и форма")
-        glass.set_description("Применяется к бару, уведомлениям и лаунчеру")
-        page.add(glass)
 
-        self.opacity_scale = self.add_scale(
-            glass, "Прозрачность", "", 40, 100,
-            self.state["opacity"] * 100, "%d%%",
-            lambda value: self.on_change("opacity", value / 100),
-        )
-        self.radius_scale = self.add_scale(
-            glass, "Скругление", "px", 6, 24,
-            self.state["radius"], "%d px",
-            lambda value: self.on_change("radius", int(value)),
-        )
+def section_wallpaper():
+    current = ""
+    try:
+        line = open(WALLPAPER_CFG).readline().strip()
+        current = line.split("|", 1)[1] if "|" in line else line
+    except OSError:
+        pass
+    while True:
+        choice = pick("обои", [
+            "Галерея обоев",
+            "Текущие: %s" % (current or "не заданы"),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Галерея"):
+            subprocess.Popen(["python3", GALLERY], start_new_session=True)
 
-        bar = Adw.PreferencesGroup(title="Бар")
-        page.add(bar)
-        self.height_scale = self.add_scale(
-            bar, "Высота", "px", 26, 48, self.state["height"], "%d px",
-            lambda value: self.on_change("height", int(value)),
-        )
-        self.font_scale = self.add_scale(
-            bar, "Шрифт", "px", 10, 18, self.state["font"], "%d px",
-            lambda value: self.on_change("font", int(value)),
-        )
 
-        actions = Adw.PreferencesGroup(title="Быстрые действия")
-        page.add(actions)
+def power_profiles():
+    try:
+        out = subprocess.run(["powerprofilesctl", "list"], capture_output=True,
+                             text=True, timeout=5).stdout
+        return [line.strip().rstrip(":") for line in out.splitlines()
+                if line.strip() and not line.startswith(" ") and ":" in line]
+    except (OSError, subprocess.TimeoutExpired):
+        return []
 
-        gallery = Adw.ActionRow(title="Галерея обоев", subtitle="Wallpaper Engine")
-        gallery.set_activatable(True)
-        gallery.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
-        gallery.connect("activated", lambda *_: subprocess.Popen(
-            ["python3", GALLERY], start_new_session=True))
-        actions.add(gallery)
 
-        reload_bar = Adw.ActionRow(title="Перезагрузить waybar")
-        reload_bar.set_activatable(True)
-        reload_bar.connect("activated", lambda *_: subprocess.run(
-            ["pkill", "-USR2", "-x", "waybar"], check=False))
-        actions.add(reload_bar)
+def section_system():
+    while True:
+        profiles = power_profiles()
+        items = []
+        if profiles:
+            try:
+                current = subprocess.run(["powerprofilesctl", "get"], capture_output=True,
+                                         text=True, timeout=5).stdout.strip()
+            except (OSError, subprocess.TimeoutExpired):
+                current = "?"
+            items.append("Профиль питания: %s" % current)
+        items += ["Перезагрузить waybar", "Перечитать конфиг niri", BACK]
 
-        reload_niri = Adw.ActionRow(title="Перезачитать конфиг niri")
-        reload_niri.set_activatable(True)
-        reload_niri.connect("activated", lambda *_: subprocess.run(
-            ["niri", "msg", "action", "load-config-file"], check=False))
-        actions.add(reload_niri)
-
-        window.present()
-        return window
-
-    def add_scale(self, group, title, unit, low, high, value, fmt, on_change):
-        row = Adw.ActionRow(title=title)
-        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, 1)
-        scale.set_value(value)
-        scale.set_size_request(220, -1)
-        scale.set_draw_value(True)
-        scale.set_digits(0)
-        scale.set_format_value_func(lambda _s, v: fmt % int(round(v)))
-        scale.set_valign(Gtk.Align.CENTER)
-        scale.connect("value-changed", lambda widget: on_change(widget.get_value()))
-        row.add_suffix(scale)
-        group.add(row)
-        return scale
-
-    def on_change(self, key, value):
-        self.state[key] = value
-        self.schedule_apply()
+        choice = pick("система", items)
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Профиль питания"):
+            value = pick("профиль питания", profiles)
+            if value:
+                subprocess.run(["powerprofilesctl", "set", value], check=False)
+        elif choice.startswith("Перезагрузить waybar"):
+            subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
+        elif choice.startswith("Перечитать"):
+            subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
 
 
 def main():
-    Adw.init()
-    settings = Settings()
+    if "--dump" in sys.argv:
+        state = read_state()
+        print("состояние:", state, "| яркость:", brightness_now())
+        return
 
-    def on_activate(application):
-        settings.build(application)
-
-    app = Gtk.Application(application_id="dev.krim.nirisettings")
-    app.connect("activate", on_activate)
-    app.run([])
+    state = read_state()
+    while True:
+        choice = pick("настройки", [
+            "Внешний вид",
+            "Экран",
+            "Обои",
+            "Система",
+            "Закрыть",
+        ])
+        if choice is None or choice == "Закрыть":
+            return
+        if choice == "Внешний вид":
+            section_appearance(state)
+        elif choice == "Экран":
+            section_screen()
+        elif choice == "Обои":
+            section_wallpaper()
+        elif choice == "Система":
+            section_system()
 
 
 if __name__ == "__main__":
