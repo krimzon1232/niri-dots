@@ -361,11 +361,12 @@ def set_accent(name, hexcolor=None):
     # niri: фокус-ринг и рамка — тёмный оттенок акцента
     dark = darken(hexcolor)
 
-    _inactive_on = ring_color("inactive") is not None
-    set_ring_color("active", dark)
-    set_ring_color("inactive", dark if _inactive_on else None)
-    niri_edit(lambda text: re.sub(r'(border\s*\{[^}]*?active-color\s+)"#[0-9a-fA-F]{6,8}"',
-                                 '\\g<1>"#%s"' % dark, text, count=1, flags=re.S))
+    _active_on = ring_color("active") is not None
+    _border_on = border_enabled()
+    set_ring_color("active", dark if _active_on else None)
+    set_ring_color("inactive", None)          # неактивную рисует блок border
+    if _border_on:
+        set_border_color(dark)
 
     _rewrite_kdeglobals(hexcolor)
     _rewrite_qt6ct(hexcolor)
@@ -583,15 +584,17 @@ def _ring_block():
     return match.group(1) if match else ""
 
 
-def border_enabled():
-    """Включена ли рамка `border` (вторая, вокруг каждого окна)."""
+def _border_block():
     try:
         match = re.search(r"\n[ \t]*border[ \t]*\{(.*?)\n[ \t]*\}", open(NIRI_CFG).read(), re.S)
     except OSError:
-        return False
-    if not match:
-        return False
-    return not re.search(r"^\s*off\s*$", match.group(1), re.M)
+        return ""
+    return match.group(1) if match else ""
+
+
+def border_enabled():
+    block = _border_block()
+    return bool(block) and not re.search(r"^\s*off\s*$", block, re.M)
 
 
 def ring_width():
@@ -601,11 +604,11 @@ def ring_width():
 
 def set_ring_width(value):
     niri_edit(lambda t: re.sub(r"(focus-ring\s*\{[^}]*?\n\s*width )\d+",
-                               "\\g<1>%d" % value, t, count=1, flags=re.S))
+                               lambda m: m.group(1) + str(value), t, count=1, flags=re.S))
 
 
 def ring_color(state):
-    """Цвет активной/неактивной рамки; None = выключена (альфа 00)."""
+    """Цвет активной/неактивной рамки фокуса; None = прозрачная."""
     match = re.search(r'^\s*%s-color\s+"?#([0-9a-fA-F]{6,8})' % state, _ring_block(), re.M)
     if not match:
         return None
@@ -616,11 +619,7 @@ def ring_color(state):
 
 
 def set_ring_color(state, hexcolor):
-    """hexcolor=None → рамка выключена (прозрачная)."""
-    if hexcolor is None:
-        value = accent_hex(current_accent()) + "00"
-    else:
-        value = hexcolor
+    value = accent_hex(current_accent()) + "00" if hexcolor is None else hexcolor
 
     def mutator(text):
         match = re.search(r"(focus-ring\s*\{)(.*?)(\n\s*\})", text, re.S)
@@ -633,6 +632,49 @@ def set_ring_color(state, hexcolor):
             inner = re.sub(pattern, line, inner, count=1, flags=re.M)
         else:
             inner = inner.rstrip() + "\n" + line
+        return text[:match.start()] + match.group(1) + inner + match.group(3) + text[match.end():]
+    niri_edit(mutator)
+
+
+def set_ring_enabled(enabled):
+    set_ring_color("active", darken(accent_hex(current_accent())) if enabled else None)
+
+
+def border_width():
+    match = re.search(r"^\s*width (\d+)", _border_block(), re.M)
+    return int(match.group(1)) if match else 2
+
+
+def set_border_width(value):
+    niri_edit(lambda t: re.sub(r"(border\s*\{[^}]*?\n\s*width )\d+",
+                               lambda m: m.group(1) + str(value), t, count=1, flags=re.S))
+
+
+def border_color():
+    match = re.search(r'^\s*inactive-color\s+"?#([0-9a-fA-F]{6,8})', _border_block(), re.M)
+    if not match:
+        return None
+    value = match.group(1)
+    if len(value) == 8 and value[6:].lower() == "00":
+        return None
+    return value[:6]
+
+
+def set_border_color(hexcolor):
+    value = accent_hex(current_accent()) + "00" if hexcolor is None else hexcolor
+
+    def mutator(text):
+        match = re.search(r"(\n[ \t]*border[ \t]*\{)(.*?)(\n[ \t]*\})", text, re.S)
+        if not match:
+            return text
+        inner = match.group(2)
+        for state in ("active-color", "inactive-color"):
+            pattern = r'^\s*%s\s+"?#[0-9a-fA-F]{6,8}"?' % state
+            line = '        %s "#%s"' % (state, value)
+            if re.search(pattern, inner, re.M):
+                inner = re.sub(pattern, line, inner, count=1, flags=re.M)
+            else:
+                inner = inner.rstrip() + "\n" + line
         return text[:match.start()] + match.group(1) + inner + match.group(3) + text[match.end():]
     niri_edit(mutator)
 
@@ -653,51 +695,78 @@ def set_border(enabled):
     niri_edit(mutator)
 
 
+def _pick_color(state):
+    current = ring_color(state) if state in ("active", "inactive") else border_color()
+    accent = accent_hex(current_accent())
+    value = pick("цвет рамки", [
+        "тёмный акцент (#%s)" % darken(accent),
+        "акцент (#%s)" % accent,
+        "свой цвет…",
+        "выключить",
+    ])
+    if not value:
+        return
+    if value.startswith("тёмный"):
+        target = darken(accent)
+    elif value.startswith("акцент"):
+        target = accent
+    elif value.startswith("свой"):
+        entered = ask("цвет (#rrggbb)", "#" + (current or accent))
+        if not entered:
+            return
+        entered = entered.strip().lstrip("#").lower()
+        if not re.fullmatch(r"[0-9a-f]{6}", entered):
+            pick("ошибка", ["Нужен цвет вида #8f36c9"])
+            return
+        target = entered
+    else:
+        target = None
+    if state in ("active", "inactive"):
+        set_ring_color(state, target)
+    else:
+        set_border_color(target)
+
+
 def section_ring():
     while True:
-        active, inactive = ring_color("active"), ring_color("inactive")
+        active = ring_color("active")
+        border_on = border_enabled()
         choice = pick("рамка окон", [
-            "Толщина: %d px" % ring_width(),
-            "Активная: %s" % (("#" + active) if active else "выкл"),
-            "Неактивная: %s" % (("#" + inactive) if inactive else "выкл"),
-            "Рамка border: %s" % ("вкл" if border_enabled() else "выкл"),
+            "Активная (фокус): %s, %d px" % (("#" + active) if active else "выкл", ring_width()),
+            "Активная: вкл/выкл (%s)" % ("вкл" if active else "выкл"),
+            "Активная: цвет",
+            "Активная: толщина",
+            "Неактивная (всегда): %s, %d px" % (("#" + (border_color() or "—") if border_on else "выкл", border_width())),
+            "Неактивная: цвет",
+            "Неактивная: толщина",
+            "Неактивная: вкл/выкл (%s)" % ("вкл" if border_on else "выкл"),
             BACK,
         ])
         if choice is None or choice == BACK:
             return
-        if choice.startswith("Толщина"):
-            value = pick("толщина рамки", ["%d px" % v for v in range(1, 7)])
+        if choice.startswith("Активная: вкл/выкл"):
+            set_ring_enabled(active is None)
+        elif choice.startswith("Активная: цвет"):
+            _pick_color("active")
+        elif choice.startswith("Активная: толщина"):
+            value = pick("толщина активной рамки", ["%d px" % v for v in range(1, 7)])
             if value:
                 set_ring_width(int(value.split()[0]))
-        elif choice.startswith(("Активная", "Неактивная")):
-            state = "active" if choice.startswith("Активная") else "inactive"
-            value = pick("цвет рамки (%s)" % ("активной" if state == "active" else "неактивной"), [
-                "тёмный акцент (#%s)" % darken(accent_hex(current_accent())),
-                "акцент (#%s)" % accent_hex(current_accent()),
-                "свой цвет…",
-                "выключить",
-            ])
-            if not value:
-                continue
-            if value.startswith("тёмный"):
-                set_ring_color(state, darken(accent_hex(current_accent())))
-            elif value.startswith("акцент"):
-                set_ring_color(state, accent_hex(current_accent()))
-            elif value.startswith("свой"):
-                entered = ask("цвет (#rrggbb)", "#" + (ring_color(state) or accent_hex(current_accent())))
-                if entered:
-                    entered = entered.strip().lstrip("#").lower()
-                    if re.fullmatch(r"[0-9a-f]{6}", entered):
-                        set_ring_color(state, entered)
-                    else:
-                        pick("ошибка", ["Нужен цвет вида #8f36c9"])
-            elif value.startswith("выключить"):
-                set_ring_color(state, None)
-        elif choice.startswith("Рамка border"):
-            set_border(not border_enabled())
+        elif choice.startswith("Неактивная: цвет"):
+            _pick_color("border")
+        elif choice.startswith("Неактивная: толщина"):
+            value = pick("толщина неактивной рамки", ["%d px" % v for v in range(1, 7)])
+            if value:
+                set_border_width(int(value.split()[0]))
+        elif choice.startswith("Неактивная: вкл/выкл"):
+            new_state = not border_on
+            set_border(new_state)
+            if new_state and border_color() is None:
+                set_border_color(darken(accent_hex(current_accent())))
 
 
 def current_gaps():
+
     try:
         match = re.search(r"\n\s*gaps (\d+)", open(NIRI_CFG).read())
         return int(match.group(1)) if match else 12
