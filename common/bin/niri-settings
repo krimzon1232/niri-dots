@@ -443,6 +443,62 @@ def toggle_option(block_name, key):
     return niri_edit(mutator)
 
 
+def cursor_themes():
+    found = set()
+    for root in ("/usr/share/icons", os.path.join(HOME, ".icons"),
+                 os.path.join(HOME, ".local/share/icons")):
+        if not os.path.isdir(root):
+            continue
+        for name in os.listdir(root):
+            if os.path.isdir(os.path.join(root, name, "cursors")):
+                found.add(name)
+    return sorted(found)
+
+
+def cursor_theme():
+    try:
+        return subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "cursor-theme"],
+                              capture_output=True, text=True).stdout.strip().strip("'")
+    except OSError:
+        return "?"
+
+
+def cursor_size():
+    try:
+        return int(subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "cursor-size"],
+                                  capture_output=True, text=True).stdout.strip() or 24)
+    except (OSError, ValueError):
+        return 24
+
+
+def set_cursor(name=None, size=None):
+    if name:
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
+                        "cursor-theme", name], check=False)
+    if size:
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
+                        "cursor-size", str(size)], check=False)
+    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-size",
+                    str(cursor_size())], check=False)
+
+    # сессия (niri + Qt/GTK, запущенные из него) читает XCURSOR_* из environment
+    def mutator(text):
+        want_theme = name or cursor_theme()
+        want_size = size or cursor_size()
+        for key, value in (("XCURSOR_THEME", want_theme), ("XCURSOR_SIZE", str(want_size))):
+            line = '%s "%s"' % (key, value)
+            pattern = r'\n\s*%s "[^"]*"' % key
+            if re.search(pattern, text):
+                text = re.sub(pattern, "\n    " + line, text, count=1)
+            elif "environment {" in text:
+                text = text.replace("environment {", "environment {\n    " + line, 1)
+            else:
+                marker = "// ─── Outputs"
+                text = text.replace(marker, "environment {\n    " + line + "\n}\n\n" + marker, 1)
+        return text
+    niri_edit(mutator)
+
+
 def current_gaps():
     try:
         match = re.search(r"\n\s*gaps (\d+)", open(NIRI_CFG).read())
@@ -933,6 +989,25 @@ def section_input():
             toggle_option("keyboard", "numlock")
 
 
+def section_cursor():
+    while True:
+        choice = pick(ICONS["cursor"] + "  курсоры", [
+            "Тема: %s" % cursor_theme(),
+            "Размер: %d px" % cursor_size(),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Тема"):
+            value = pick("тема курсоров", cursor_themes())
+            if value:
+                set_cursor(name=value)
+        elif choice.startswith("Размер"):
+            value = pick("размер курсора", ["%d px" % v for v in (20, 24, 28, 32, 40, 48, 56)])
+            if value:
+                set_cursor(size=int(value.split()[0]))
+
+
 def section_system():
     while True:
         profiles = power_profiles()
@@ -1037,6 +1112,7 @@ def main():
             ICONS["wallpaper"] + "  Обои",
             ICONS["keys"] + "  Клавиши",
             ICONS["input"] + "  Ввод",
+            ICONS["cursor"] + "  Курсоры",
             ICONS["system"] + "  Система",
             "Закрыть",
         ])
@@ -1054,6 +1130,8 @@ def main():
             section_keys()
         elif "Ввод" in choice:
             section_input()
+        elif "Курсоры" in choice:
+            section_cursor()
         elif "Система" in choice:
             section_system()
 
