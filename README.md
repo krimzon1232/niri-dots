@@ -210,6 +210,11 @@ sudo -u USER XDG_RUNTIME_DIR=/run/user/$(id -u USER) systemctl --user daemon-rel
 После этого один раз перезапустить `plasmashell` у этого пользователя, чтобы он занял
 имя `org.freedesktop.Notifications`.
 
+**Акцент GTK не применяется (всё синее).** Причина — переменная `GTK_THEME` в
+окружении сессии: с ней GTK4/libadwaita игнорируют `accent-color`. Уберите её из
+`environment { }` в конфиге niri, тёмная тема и так задаётся через `gsettings`
+(`gtk-theme=Adwaita`, `color-scheme=prefer-dark`).
+
 **Модуль waybar не видит скрипт.** niri не всегда прокидывает `~/.local/bin` в PATH
 потомкам — в конфигах пути абсолютные, менять их только вместе с `$HOME`.
 

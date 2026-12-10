@@ -31,11 +31,6 @@ input {
 }
 
 // ─── Environment ─────────────────────────────────────────────────────────────
-// Force dark for GTK apps even if a portal reports the wrong colour scheme.
-environment {
-    GTK_THEME "Adwaita:dark"
-}
-
 // ─── Outputs ─────────────────────────────────────────────────────────────────
 // Run `niri msg outputs` to list outputs and modes.
 output "__OUTPUT__" {
