@@ -20,6 +20,7 @@ WAYBAR_CFG = os.path.join(HOME, ".config/waybar/config.jsonc")
 MAKO_CFG = os.path.join(HOME, ".config/mako/config")
 FUZZEL_INI = os.path.join(HOME, ".config/fuzzel/fuzzel.ini")
 GALLERY = os.path.join(HOME, ".local/bin/wallpaper-gallery.py")
+NIRI_CFG = os.path.join(HOME, ".config/niri/config.kdl")
 WALLPAPER_CFG = os.path.join(HOME, ".config/wallpaper/current")
 
 ISLAND_RGBA = re.compile(r"rgba\(24, 20, 31, ([\d.]+)\)")
@@ -131,12 +132,78 @@ def ask(prompt, default=""):
 
 
 MENU = "меню"
-BACK = "← назад"
+BACK = "  назад"
+
+ICONS = {
+    "внешний вид": "",
+    "раскладка": "",
+    "экран": "",
+    "обои": "",
+    "клавиши": "",
+    "ввод": "",
+    "система": "",
+}
+
+
+def niri_edit(mutator):
+    """Правит конфиг niri с бэкапом: при ошибке валидации всё откатывается."""
+    original = open(NIRI_CFG).read()
+    try:
+        updated = mutator(original)
+        open(NIRI_CFG, "w").write(updated)
+        check = subprocess.run(["niri", "validate", "-c", NIRI_CFG],
+                               capture_output=True, text=True)
+        if check.returncode != 0:
+            raise RuntimeError(check.stderr.strip()[:200])
+        subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
+        return True
+    except Exception:
+        open(NIRI_CFG, "w").write(original)
+        subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
+        return False
+
+
+def niri_block(name):
+    """Возвращает содержимое блока name { ... } из конфига niri."""
+    text = open(NIRI_CFG).read()
+    match = re.search(r"\n\s*%s\s*\{(.*?)\n\s*\}" % name, text, re.S)
+    return match.group(1) if match else ""
+
+
+def option_active(block, key):
+    return re.search(r"^\s*%s\s*$" % re.escape(key), block, re.M) is not None
+
+
+def toggle_option(block_name, key):
+    def mutator(text):
+        match = re.search(r"(\n\s*%s\s*\{)(.*?)(\n\s*\})" % block_name, text, re.S)
+        if not match:
+            return text
+        inner = match.group(2)
+        active = re.search(r"^\s*%s\s*$" % re.escape(key), inner, re.M)
+        commented = re.search(r"^\s*//\s*%s\s*$" % re.escape(key), inner, re.M)
+        if active:
+            inner = inner.replace(active.group(0), "        // " + key, 1)
+        elif commented:
+            inner = inner.replace(commented.group(0), "        " + key, 1)
+        else:
+            inner += "\n        " + key
+        return text.replace(match.group(0), match.group(1) + inner + match.group(3), 1)
+    return niri_edit(mutator)
+
+
+def set_gaps(value):
+    return niri_edit(lambda text: re.sub(r"(\n\s*gaps )\d+", r"\g<1>%d" % value, text, count=1))
+
+
+def current_gaps():
+    match = re.search(r"\n\s*gaps (\d+)", open(NIRI_CFG).read())
+    return int(match.group(1)) if match else 12
 
 
 def section_appearance(state):
     while True:
-        choice = pick("внешний вид", [
+        choice = pick(ICONS["внешний вид"] + "  внешний вид", [
             "Прозрачность: %d%%" % round(state["opacity"] * 100),
             "Скругление: %d px" % state["radius"],
             "Шрифт бара: %d px" % state["font"],
@@ -238,6 +305,86 @@ def section_system():
             subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
 
 
+
+def section_layout():
+    while True:
+        gaps = current_gaps()
+        choice = pick(ICONS["раскладка"] + "  раскладка", [
+            "Отступы (gaps): %d px" % gaps,
+            "Центрировать колонку: %s" % (
+                "да" if "center-focused-column \"always\"" in open(NIRI_CFG).read()
+                else "on-overflow" if "on-overflow" in open(NIRI_CFG).read() else "нет"),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Отступы"):
+            value = pick("gaps", [str(v) + " px" for v in range(0, 33, 2)])
+            if value:
+                set_gaps(int(value.split()[0]))
+        elif choice.startswith("Центрировать"):
+            value = pick("центрирование", ["нет", "on-overflow", "всегда"])
+            if value:
+                target = {"нет": "never", "on-overflow": "on-overflow", "всегда": "always"}[value]
+                niri_edit(lambda t: re.sub(r'center-focused-column "[a-z-]+"',
+                                           'center-focused-column "%s"' % target, t, count=1))
+
+
+def section_keys():
+    while True:
+        choice = pick(ICONS["клавиши"] + "  клавиши", [
+            "Показать список хоткеев",
+            "Открыть конфиг в редакторе",
+            "Оверлей хоткеев niri",
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        text = open(NIRI_CFG).read()
+        if choice.startswith("Показать список"):
+            binds = []
+            for line in text.splitlines():
+                match = re.match(r"^\s{4}([A-Za-z0-9+_-]+)(?:\s+[^{]*)?\{\s*([a-zA-Z-]+)", line)
+                if match:
+                    binds.append((match.group(1), match.group(2)))
+            pick("хоткеи (Esc — закрыть)",
+                 ["%-26s %s" % b for b in sorted(set(binds))])
+        elif choice.startswith("Открыть конфиг"):
+            editor = "micro" if subprocess.run(["command", "-v", "micro"],
+                                               capture_output=True).returncode == 0 else "nano"
+            subprocess.Popen(["kitty", "-e", editor, NIRI_CFG], start_new_session=True)
+        elif choice.startswith("Оверлей"):
+            subprocess.run(["niri", "msg", "action", "show-hotkey-overlay"], check=False)
+
+
+def section_input():
+    while True:
+        pad = niri_block("touchpad")
+        kb = niri_block("keyboard")
+        items = []
+        for key, label in (("tap", "Тап по тачпаду"), ("natural-scroll", "Натуральный скролл"),
+                           ("dwt", "Отключать тачпад при наборе")):
+            items.append("%s: %s" % (label, "вкл" if option_active(pad, key) else "выкл"))
+        items.append("Numlock: %s" % ("вкл" if option_active(kb, "numlock") else "выкл"))
+        items.append(BACK)
+        choice = pick(ICONS["ввод"] + "  ввод", items)
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Тап"):
+            toggle_option("touchpad", "tap")
+        elif choice.startswith("Натуральный"):
+            toggle_option("touchpad", "natural-scroll")
+        elif choice.startswith("Отключать"):
+            toggle_option("touchpad", "dwt")
+        elif choice.startswith("Numlock"):
+            toggle_option("keyboard", "numlock")
+
+
+def notify_error(text):
+    subprocess.run(["notify-send", "-a", "settings", "Не удалось применить", text],
+                   check=False)
+
+
 def main():
     if "--dump" in sys.argv:
         state = read_state()
@@ -247,21 +394,30 @@ def main():
     state = read_state()
     while True:
         choice = pick("настройки", [
-            "Внешний вид",
-            "Экран",
-            "Обои",
-            "Система",
+            ICONS["внешний вид"] + "  Внешний вид",
+            ICONS["раскладка"] + "  Раскладка",
+            ICONS["экран"] + "  Экран",
+            ICONS["обои"] + "  Обои",
+            ICONS["клавиши"] + "  Клавиши",
+            ICONS["ввод"] + "  Ввод",
+            ICONS["система"] + "  Система",
             "Закрыть",
         ])
         if choice is None or choice == "Закрыть":
             return
-        if choice == "Внешний вид":
+        if "Внешний вид" in choice:
             section_appearance(state)
-        elif choice == "Экран":
+        elif "Раскладка" in choice:
+            section_layout()
+        elif "Экран" in choice:
             section_screen()
-        elif choice == "Обои":
+        elif "Обои" in choice:
             section_wallpaper()
-        elif choice == "Система":
+        elif "Клавиши" in choice:
+            section_keys()
+        elif "Ввод" in choice:
+            section_input()
+        elif "Система" in choice:
             section_system()
 
 

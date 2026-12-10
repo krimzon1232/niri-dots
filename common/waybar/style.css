@@ -36,15 +36,7 @@ window#waybar {
 #memory,
 #battery,
 #tray,
-#custom-settings {
-    color: #b4befe;
-    padding: 0 11px;
-}
-
-#custom-settings:hover {
-    background-color: rgba(143, 54, 201, 0.35);
-}
-
+#custom-settings,
 #custom-power {
     background-color: rgba(24, 20, 31, 0.70);
     border: 1px solid rgba(143, 54, 201, 0.30);
@@ -255,4 +247,14 @@ tooltip label {
         color: #1e1e2e;
         background-color: #f38ba8;
     }
+}
+
+/* шестерёнка настроек */
+#custom-settings {
+    color: #b4befe;
+}
+
+#custom-settings:hover {
+    background-color: rgba(143, 54, 201, 0.35);
+    border-color: rgba(143, 54, 201, 0.75);
 }
