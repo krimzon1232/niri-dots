@@ -104,14 +104,35 @@ def apply_state(state):
 
 
 ACCENT_STATE = os.path.join(HOME, ".config/niri-settings/accent")
+CUSTOM_ACCENT = os.path.join(HOME, ".config/niri-settings/custom-accent")
+BAR_HIDDEN = os.path.join(HOME, ".config/niri-settings/bar-hidden.json")
+
+
+def accent_hex(name):
+    if name == "свой":
+        try:
+            value = open(CUSTOM_ACCENT).read().strip().lstrip("#")
+            if re.fullmatch(r"[0-9a-fA-F]{6}", value):
+                return value.lower()
+        except OSError:
+            pass
+        return "8f36c9"
+    return ACCENTS[name][1]
+
+
+def accent_rgb(name):
+    hexcolor = accent_hex(name)
+    return ", ".join(str(int(hexcolor[i:i + 2], 16)) for i in (0, 2, 4))
 
 
 def current_accent():
     try:
         name = open(ACCENT_STATE).read().strip()
-        return name if name in ACCENTS else "фиолетовый"
+        if name in ACCENTS or name == "свой":
+            return name
     except OSError:
-        return "фиолетовый"
+        pass
+    return "фиолетовый"
 
 
 def _rewrite_kdeglobals(hexcolor):
@@ -145,16 +166,27 @@ def _rewrite_kdeglobals(hexcolor):
     open(path, "w").write("\n".join(out) + "\n")
 
 
-def set_accent(name):
-    if name not in ACCENTS:
+def set_accent(name, hexcolor=None):
+    if name == "свой":
+        entered = hexcolor
+        if entered is None:
+            entered = ask("цвет акцента (#rrggbb)", "#" + accent_hex(current_accent()))
+        if not entered:
+            return
+        entered = entered.strip().lstrip("#").lower()
+        if not re.fullmatch(r"[0-9a-f]{6}", entered):
+            pick("ошибка", ["Нужен цвет вида #8f36c9"])
+            return
+        os.makedirs(os.path.dirname(CUSTOM_ACCENT), exist_ok=True)
+        open(CUSTOM_ACCENT, "w").write(entered + "\n")
+    elif name not in ACCENTS:
         return
     old_name = current_accent()
-    old_hex = ACCENTS[old_name][1]
-    old_rgb = ACCENTS[old_name][2]
-    gnome, hexcolor, rgb = ACCENTS[name]
-
-    subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "accent-color", gnome],
-                   check=False)
+    old_hex, old_rgb = accent_hex(old_name), accent_rgb(old_name)
+    hexcolor, rgb = accent_hex(name), accent_rgb(name)
+    if name in ACCENTS:
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
+                        "accent-color", ACCENTS[name][0]], check=False)
 
     # GTK3/GTK4 — явно переписываем блок (раньше затирался и fg-цвет)
     gtk_block = """/* акцент под палитру niri/waybar */
@@ -240,34 +272,57 @@ def niri_edit(mutator):
         return False
 
 
+def _block_span(text, name):
+    match = re.search(r"\n(\s*)%s\s*\{" % name, text)
+    if not match:
+        return None
+    start = match.end() - 1
+    depth = 0
+    for index in range(start, len(text)):
+        if text[index] == "{":
+            depth += 1
+        elif text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return start, index
+    return None
+
+
 def niri_block(name):
     try:
         text = open(NIRI_CFG).read()
     except OSError:
         return ""
-    match = re.search(r"\n\s*%s\s*\{(.*?)\n\s*\}" % name, text, re.S)
-    return match.group(1) if match else ""
+    span = _block_span(text, name)
+    return text[span[0]:span[1] + 1] if span else ""
 
 
 def option_active(block, key):
-    return re.search(r"^\s*%s\s*$" % re.escape(key), block, re.M) is not None
+    return any(line.strip() == key for line in block.splitlines())
 
 
 def toggle_option(block_name, key):
     def mutator(text):
-        match = re.search(r"(\n\s*%s\s*\{)(.*?)(\n\s*\})" % block_name, text, re.S)
-        if not match:
+        span = _block_span(text, block_name)
+        if not span:
             return text
-        inner = match.group(2)
-        active = re.search(r"^\s*%s\s*$" % re.escape(key), inner, re.M)
-        commented = re.search(r"^\s*//\s*%s\s*$" % re.escape(key), inner, re.M)
-        if active:
-            inner = inner.replace(active.group(0), "        // " + key, 1)
-        elif commented:
-            inner = inner.replace(commented.group(0), "        " + key, 1)
-        else:
-            inner += "\n        " + key
-        return text.replace(match.group(0), match.group(1) + inner + match.group(3), 1)
+        start, end = span
+        lines = text[start + 1:end].split("\n")
+        changed = False
+        for index, line in enumerate(lines):
+            stripped = line.strip()
+            indent = line[:len(line) - len(line.lstrip())]
+            if stripped == key:
+                lines[index] = indent + "// " + key
+                changed = True
+                break
+            if stripped.lstrip("/ ") == key and stripped.startswith("//"):
+                lines[index] = indent + key
+                changed = True
+                break
+        if not changed:
+            lines.insert(len(lines) - 1, "        " + key)
+        return text[:start + 1] + "\n".join(lines) + text[end:]
     return niri_edit(mutator)
 
 
@@ -382,18 +437,143 @@ def ask(prompt, default=""):
     return result.stdout.strip() or None
 
 
+
+def bar_css_layout():
+    try:
+        css = open(WAYBAR_CSS).read()
+    except OSError:
+        return 0, 0, 0
+    edge_v = edge_h = gap = 0
+    match = re.search(r"window#waybar\s*\{([^}]*)\}", css)
+    if match:
+        pad = re.search(r"padding: (\d+)px (\d+)px;", match.group(1))
+        if pad:
+            edge_v, edge_h = int(pad.group(1)), int(pad.group(2))
+    match = re.search(r"\n\s*margin: (\d+)px;", css)
+    if match:
+        gap = int(match.group(1))
+    return edge_v, edge_h, gap
+
+
+def set_edge(vertical, horizontal):
+    css = open(WAYBAR_CSS).read()
+    css = re.sub(r"(window#waybar\s*\{[^}]*padding: )\d+px \d+px;",
+                 "\\g<1>%dpx %dpx;" % (vertical, horizontal), css, count=1)
+    open(WAYBAR_CSS, "w").write(css)
+    subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
+
+
+def set_gap(value):
+    css = open(WAYBAR_CSS).read()
+    css = re.sub(r"(\n\s*margin: )\d+px;", "\\g<1>%dpx;" % value, css, count=1)
+    open(WAYBAR_CSS, "w").write(css)
+    subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
+
+
+def hidden_modules():
+    try:
+        return json.load(open(BAR_HIDDEN))
+    except (OSError, ValueError):
+        return {}
+
+
+def toggle_module(name):
+    try:
+        config = json.load(open(WAYBAR_CFG))
+    except (OSError, ValueError):
+        return
+    hidden = hidden_modules()
+    for group in ("modules-left", "modules-center", "modules-right"):
+        if name in config[group]:
+            config[group].remove(name)
+            hidden[name] = group
+            break
+    else:
+        group = hidden.pop(name, "modules-right")
+        config[group].append(name)
+    json.dump(config, open(WAYBAR_CFG, "w"), indent=4, ensure_ascii=False)
+    open(WAYBAR_CFG, "a").write("\n")
+    json.dump(hidden, open(BAR_HIDDEN, "w"))
+    subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
+
+
+def section_topbar(state):
+    while True:
+        vertical, horizontal, gap = bar_css_layout()
+        try:
+            config = json.load(open(WAYBAR_CFG))
+            total = sum(len(config[g]) for g in ("modules-left", "modules-center", "modules-right"))
+        except (OSError, ValueError):
+            total = 0
+        choice = pick(ICONS["appearance"] + "  топ-панель", [
+            "Элементы: %d включено" % total,
+            "Высота: %d px" % state["height"],
+            "Отступы по краям: %d/%d px" % (vertical, horizontal),
+            "Зазор между плашками: %d px" % gap,
+            "Размер шрифта: %d px" % state["font"],
+            "Шрифт: %s" % state["family"],
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Элементы"):
+            try:
+                config = json.load(open(WAYBAR_CFG))
+            except (OSError, ValueError):
+                continue
+            hidden = hidden_modules()
+            names = sorted({m for g in ("modules-left", "modules-center", "modules-right")
+                            for m in config[g]} | set(hidden))
+            items = [("[+] " if name not in hidden else "[ ] ") + name for name in names]
+            picked = pick("элементы бара (Enter — вкл/выкл)", items)
+            if picked:
+                toggle_module(picked[4:])
+        elif choice == "Топ-панель":
+            section_topbar(state)
+        elif choice.startswith("Высота"):
+            value = pick("высота", [str(v) + " px" for v in range(26, 49, 2)])
+            if value:
+                state["height"] = int(value.split()[0])
+                apply_state(state)
+        elif choice.startswith("Отступы"):
+            value = pick("отступы (вертикаль/горизонталь)",
+                         ["%d/%d px" % (v, h) for v in range(0, 13, 2) for h in range(0, 25, 4)])
+            if value:
+                vertical, horizontal = (int(x) for x in value.replace(" px", "").split("/"))
+                set_edge(vertical, horizontal)
+        elif choice.startswith("Зазор"):
+            value = pick("зазор", [str(v) + " px" for v in range(0, 13)])
+            if value:
+                set_gap(int(value.split()[0]))
+        elif choice.startswith("Размер шрифта"):
+            value = pick("шрифт", [str(v) + " px" for v in range(10, 19)])
+            if value:
+                state["font"] = int(value.split()[0])
+                apply_state(state)
+        elif choice.startswith("Шрифт:"):
+            families = [name for name in ("GeistMono Nerd Font Propo", "GeistMono Nerd Font",
+                                          "Geist", "JetBrainsMono Nerd Font", "Noto Sans", "Inter")
+                        if subprocess.run(["fc-match", name], capture_output=True,
+                                          text=True).stdout]
+            value = pick("шрифт", families)
+            if value:
+                state["family"] = value
+                apply_state(state)
+
+
 def section_appearance(state):
     while True:
         choice = pick(ICONS["appearance"] + "  внешний вид", [
             "Прозрачность: %d%%" % round(state["opacity"] * 100),
             "Скругление: %d px" % state["radius"],
             "Шрифт бара: %d px" % state["font"],
-            "Гарнитура: %s" % state["family"],
+            "Шрифт: %s" % state["family"],
+            "Топ-панель",
             "Высота бара: %d px" % state["height"],
             "Иконки: %s" % subprocess.run(["gsettings", "get", "org.gnome.desktop.interface",
                                            "icon-theme"], capture_output=True,
                                           text=True).stdout.strip().strip("'"),
-            "Цвет акцента: %s" % current_accent(),
+            "Цвет акцента: %s (#%s)" % (current_accent(), accent_hex(current_accent())),
             BACK,
         ])
         if choice is None or choice == BACK:
@@ -413,17 +593,19 @@ def section_appearance(state):
             if value:
                 state["font"] = int(value.split()[0])
                 apply_state(state)
-        elif choice.startswith("Гарнитура"):
+        elif choice.startswith("Шрифт: ") or choice.startswith("Шрифт "):
             families = []
             for name in ("GeistMono Nerd Font Propo", "GeistMono Nerd Font", "Geist",
                          "JetBrainsMono Nerd Font", "Noto Sans", "Inter", "Cantarell"):
                 if subprocess.run(["fc-match", name], capture_output=True,
                                   text=True).stdout.startswith(name.split()[0]):
                     families.append(name)
-            value = pick("гарнитура", families)
+            value = pick("шрифт", families)
             if value:
                 state["family"] = value
                 apply_state(state)
+        elif choice == "Топ-панель":
+            section_topbar(state)
         elif choice.startswith("Высота"):
             value = pick("высота", [str(v) + " px" for v in range(26, 49, 2)])
             if value:
@@ -645,6 +827,22 @@ def power_profiles():
 
 
 def main():
+    if "--accent-hex" in sys.argv:
+        index = sys.argv.index("--accent-hex")
+        value = (sys.argv[index + 1] if len(sys.argv) > index + 1 else "").lstrip("#").lower()
+        if re.fullmatch(r"[0-9a-f]{6}", value):
+            os.makedirs(os.path.dirname(CUSTOM_ACCENT), exist_ok=True)
+            open(CUSTOM_ACCENT, "w").write(value + "\n")
+            set_accent("свой", hexcolor=value)
+            print("акцент:", current_accent(), "#" + accent_hex(current_accent()))
+        return
+    if "--accent" in sys.argv:
+        index = sys.argv.index("--accent")
+        name = sys.argv[index + 1] if len(sys.argv) > index + 1 else ""
+        if name in ACCENTS:
+            set_accent(name)
+            print("акцент:", current_accent(), "#" + accent_hex(current_accent()))
+        return
     if "--dump" in sys.argv:
         print("состояние:", read_state())
         print("монитор:", primary_output()[:3], "| яркость:", brightness_now())
