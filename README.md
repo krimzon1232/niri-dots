@@ -30,7 +30,26 @@ curl -fsSL .../bootstrap.sh | bash -s -- --packages
 curl -fsSL .../bootstrap.sh | bash -s -- --dry-run
 ```
 
-Требования: Arch Linux (или совместимый), Wayland-сессия niri, `bash`, `curl`.
+### Поддерживаемые дистрибутивы
+
+| Семейство | Пакетный менеджер | Примеры |
+|---|---|---|
+| Arch | `pacman` | Arch, CachyOS, EndeavourOS, Manjaro, Artix, Garuda |
+| Fedora | `dnf` | Fedora, Nobara |
+| Debian/Ubuntu | `apt` | Ubuntu, Debian, Mint, Pop!_OS |
+| openSUSE | `zypper` | openSUSE Tumbleweed/Leap |
+
+Конфиги, скрипты и шаблоны от дистрибутива не зависят — различается только шаг
+`--packages` (у каждого семейства свой список имён). Определение автоматическое
+по `/etc/os-release`, можно переопределить: `NIRI_DOTS_DISTRO=fedora ./install.sh --packages`,
+а посмотреть список без установки — `./install.sh --print-packages`.
+
+Оговорки:
+- **Ubuntu/Debian**: пакета `niri` в официальных репозиториях нет — поставь его
+  отдельно (PPA/сборка); установщик об этом предупредит.
+- `xwayland-satellite` есть только в Arch-репозиториях; на других системах XWayland
+  обычно уже входит в состав niri-пакета или ставится отдельно.
+- `mpvpaper` (видео-обои) — AUR; на Fedora/openSUSE собирается из исходников.
 
 
 ## Что внутри

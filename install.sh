@@ -10,7 +10,7 @@ set -euo pipefail
 
 REPO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOST="" OUTPUT="" MODE="" WALLPAPER=""
-DO_PACKAGES=0 DO_WE=0 DRY=0 ASSUME_YES=0
+DO_PACKAGES=0 DO_WE=0 DRY=0 ASSUME_YES=0 PRINT_PACKAGES=0
 
 C_OK=$'\033[1;35m'; C_DIM=$'\033[2m'; C_OFF=$'\033[0m'
 
@@ -22,7 +22,8 @@ usage() {
   --output NAME           имя монитора: DP-3, eDP-1, HDMI-A-1, ...
   --mode WxH@Hz           режим, например 1920x1080@180
   --wallpaper PATH        картинка для swaybg (профиль laptop)
-  --packages              доставить пакеты pacman (спросит sudo)
+  --packages              доставить пакеты (pacman/dnf/apt/zypper, спросит sudo)
+  --print-packages        показать определённый дистрибутив и список пакетов
   --we                    собрать linux-wallpaperengine (Wallpaper Engine)
   --dry-run               показать, что будет сделано, ничего не меняя
   -y, --yes               не задавать вопросов
@@ -49,6 +50,7 @@ while [ $# -gt 0 ]; do
         --mode) MODE=${2:?} ; shift 2 ;;
         --wallpaper) WALLPAPER=${2:?} ; shift 2 ;;
         --packages) DO_PACKAGES=1 ; shift ;;
+        --print-packages) PRINT_PACKAGES=1 ; shift ;;
         --we) DO_WE=1 ; shift ;;
         --dry-run) DRY=1 ; shift ;;
         -y|--yes) ASSUME_YES=1 ; shift ;;
@@ -88,19 +90,89 @@ case "$HOST" in
 esac
 note "итог: $HOST · $OUTPUT · $MODE"
 
-# ─── пакеты ─────────────────────────────────────────────────────────────────
-PACKAGES_COMMON=(
-    niri waybar mako fuzzel swaybg swayidle swaylock xwayland-satellite
-    grim slurp wl-clipboard cliphist brightnessctl polkit-gnome
-    jq python curl ttf-jetbrains-mono-nerd papirus-icon-theme
-)
-PACKAGES_LAPTOP=(power-profiles-daemon)
+# ─── пакеты (Arch / Fedora / Debian-Ubuntu / openSUSE) ──────────────────────
+# Семейство можно переопределить: NIRI_DOTS_DISTRO=fedora ./install.sh --packages
+distro_family() {
+    local id="" like="" line
+    if [ -n "${NIRI_DOTS_DISTRO:-}" ]; then
+        id=$NIRI_DOTS_DISTRO
+    elif [ -r /etc/os-release ]; then
+        while IFS='=' read -r key value; do
+            case "$key" in
+                ID) id=${value//\"/} ;;
+                ID_LIKE) like=${value//\"/} ;;
+            esac
+        done < /etc/os-release
+    fi
+    case "$id $like" in
+        *cachyos*|*arch*|*endeavour*|*manjaro*|*artix*|*garuda*) echo arch ;;
+        *fedora*|*nobara*|*centos*|*rhel*) echo fedora ;;
+        *ubuntu*|*debian*|*mint*|*pop*) echo debian ;;
+        *suse*) echo suse ;;
+        *) echo unknown ;;
+    esac
+}
+
+DISTRO_FAMILY=$(distro_family)
+PKGS_LAPTOP=()
+case "$DISTRO_FAMILY" in
+    arch)
+        PKGS_BASE=(niri waybar mako fuzzel swaybg swayidle swaylock xwayland-satellite
+                   grim slurp wl-clipboard cliphist brightnessctl polkit-gnome jq
+                   python python-gobject curl ttf-jetbrains-mono-nerd papirus-icon-theme
+                   xdg-desktop-portal xdg-desktop-portal-gtk qt6ct)
+        PKGS_LAPTOP=(power-profiles-daemon)
+        PKG_CMD=(sudo pacman -S --needed --noconfirm)
+        ;;
+    fedora)
+        PKGS_BASE=(niri waybar mako fuzzel swaybg swayidle swaylock grim slurp
+                   wl-clipboard cliphist brightnessctl polkit-gnome jq python3
+                   python3-gobject curl jetbrains-mono-fonts-all papirus-icon-theme
+                   xdg-desktop-portal xdg-desktop-portal-gtk qt6ct)
+        PKGS_LAPTOP=(power-profiles-daemon)
+        PKG_CMD=(sudo dnf install -y)
+        ;;
+    debian)
+        PKGS_BASE=(waybar mako-notifier fuzzel swaybg swayidle swaylock grim slurp
+                   wl-clipboard cliphist brightnessctl polkit-gnome jq python3
+                   python3-gi curl fonts-jetbrains-mono papirus-icon-theme
+                   xdg-desktop-portal xdg-desktop-portal-gtk qt6ct)
+        PKGS_LAPTOP=(power-profiles-daemon)
+        PKG_CMD=(sudo apt-get install -y)
+        ;;
+    suse)
+        PKGS_BASE=(waybar mako fuzzel swaybg swayidle swaylock grim slurp
+                   wl-clipboard cliphist brightnessctl polkit-gnome jq python3
+                   python3-gobject curl jetbrains-mono-fonts papirus-icon-theme
+                   xdg-desktop-portal xdg-desktop-portal-gtk qt6ct)
+        PKGS_LAPTOP=(power-profiles-daemon)
+        PKG_CMD=(sudo zypper install -y)
+        ;;
+    *)
+        PKGS_BASE=()
+        PKG_CMD=(true)
+        ;;
+esac
+
+if [ "$PRINT_PACKAGES" = 1 ]; then
+    note "дистрибутив: $DISTRO_FAMILY"
+    note "команда:     ${PKG_CMD[*]}"
+    note "пакеты:      ${PKGS_BASE[*]:-—}"
+    note "ноутбук:     ${PKGS_LAPTOP[*]:-—}"
+    exit 0
+fi
 
 if [ "$DO_PACKAGES" = 1 ]; then
-    step "пакеты pacman"
-    pkgs=("${PACKAGES_COMMON[@]}")
-    [ "$HOST" = laptop ] && pkgs+=("${PACKAGES_LAPTOP[@]}")
-    run sudo pacman -S --needed --noconfirm "${pkgs[@]}"
+    [ "$DISTRO_FAMILY" = unknown ] && \
+        die "неизвестный дистрибутив; поставь пакеты вручную (см. README)"
+    step "пакеты ($DISTRO_FAMILY)"
+    pkgs=("${PKGS_BASE[@]}")
+    [ "$HOST" = laptop ] && pkgs+=("${PKGS_LAPTOP[@]}")
+    if [ "$DISTRO_FAMILY" = debian ]; then
+        note "в Ubuntu/Debian пакета niri нет — поставь отдельно (PPA или сборка)"
+    fi
+    # не падаем, если часть имён недоступна в этом репозитории
+    run "${PKG_CMD[@]}" "${pkgs[@]}" || note "часть пакетов не установилась — проверь имена вручную"
 fi
 
 # ─── бэкап текущих конфигов ─────────────────────────────────────────────────
