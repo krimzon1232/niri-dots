@@ -217,8 +217,19 @@ def _rewrite_kdeglobals(hexcolor):
         else:
             out += ["[General]", "AccentColor=" + rgb]
 
-    if not any(l.startswith("ColorScheme=") for l in out):
-        out += ["[General]", "ColorScheme=BreezeDark"]
+    # ColorScheme может встречаться несколько раз (KDE пишет его в разных местах) —
+    # лишние убираем, оставляем одну BreezeDark, иначе побеждает светлая схема
+    cleaned, seen = [], False
+    for line in out:
+        if line.startswith("ColorScheme="):
+            if not seen:
+                cleaned.append("ColorScheme=BreezeDark")
+                seen = True
+            continue
+        cleaned.append(line)
+    if not seen:
+        cleaned += ["[General]", "ColorScheme=BreezeDark"]
+    out = cleaned
 
     open(path, "w").write("\n".join(out) + "\n")
 

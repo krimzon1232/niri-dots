@@ -34,7 +34,7 @@ input {
 // Редактор по умолчанию для правок конфигов.
 environment {
     EDITOR "micro"
-    QT_QPA_PLATFORMTHEME "kde"
+    QT_QPA_PLATFORMTHEME "xdgdesktopportal"
 }
 
 // ─── Outputs ─────────────────────────────────────────────────────────────────
