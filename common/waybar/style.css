@@ -1,8 +1,10 @@
 /* ───────────────────────────────────────────────────────────────────────────
    waybar — dark "islands" theme with purple accents (matches niri focus ring
-   #8f36c9). Palette: base #1e1e2e, text #cdd6f4, muted #6c7086.
+   @accent). Palette: base #1e1e2e, text #cdd6f4, muted #6c7086.
    Live-reloaded on save (reload_style_on_change is enabled in config.jsonc).
    ─────────────────────────────────────────────────────────────────────────── */
+
+@define-color accent #8f36c9;
 
 * {
     font-family: "GeistMono Nerd Font Propo", "Geist", "JetBrainsMono Nerd Font", sans-serif;
@@ -39,7 +41,7 @@ window#waybar {
 #custom-settings,
 #custom-power {
     background-color: rgba(24, 20, 31, 0.70);
-    border: 1px solid rgba(143, 54, 201, 0.30);
+    border: 1px solid alpha(@accent, 0.30);
     border-radius: 14px;
     padding: 0 12px;
     margin: 0;
@@ -76,7 +78,7 @@ window#waybar.empty #window {
 
 #workspaces button.focused {
     color: #ffffff;
-    background-color: rgba(143, 54, 201, 0.45);
+    background-color: alpha(@accent, 0.45);
 }
 
 #workspaces button.urgent {
@@ -85,7 +87,7 @@ window#waybar.empty #window {
 }
 
 #workspaces button:hover {
-    background-color: rgba(143, 54, 201, 0.22);
+    background-color: alpha(@accent, 0.22);
     color: #cdd6f4;
 }
 
@@ -232,7 +234,7 @@ window#waybar.empty #window {
 
 tooltip {
     background-color: rgba(24, 20, 31, 0.96);
-    border: 1px solid rgba(143, 54, 201, 0.55);
+    border: 1px solid alpha(@accent, 0.55);
     border-radius: 10px;
 }
 
@@ -255,6 +257,6 @@ tooltip label {
 }
 
 #custom-settings:hover {
-    background-color: rgba(143, 54, 201, 0.35);
-    border-color: rgba(143, 54, 201, 0.75);
+    background-color: alpha(@accent, 0.35);
+    border-color: alpha(@accent, 0.75);
 }
