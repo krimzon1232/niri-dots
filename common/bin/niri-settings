@@ -498,6 +498,39 @@ def _write_environment_d(theme, size):
             handle.write("%s=%s\n" % (key, value))
 
 
+def _write_xcursor_defaults(theme, size):
+    """X11/XWayland и часть тулкитов смотрят не в env, а в ~/.icons/default
+    и в gtk settings.ini — пишем и туда."""
+    if not theme:
+        return
+    default_dir = os.path.join(HOME, ".icons/default")
+    os.makedirs(default_dir, exist_ok=True)
+    with open(os.path.join(default_dir, "index.theme"), "w") as handle:
+        handle.write("[Icon Theme]\nInherits=%s\n" % theme)
+
+    for version in ("gtk-3.0", "gtk-4.0"):
+        path = os.path.join(HOME, ".config", version, "settings.ini")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        lines = []
+        try:
+            lines = open(path).read().splitlines()
+        except OSError:
+            pass
+        keys = {"gtk-cursor-theme-name": theme, "gtk-cursor-theme-size": str(size or cursor_size())}
+        for key, value in keys.items():
+            replaced = False
+            for index, line in enumerate(lines):
+                if line.strip().startswith(key + "="):
+                    lines[index] = "%s=%s" % (key, value)
+                    replaced = True
+                    break
+            if not replaced:
+                lines.append("%s=%s" % (key, value))
+        if "[Settings]" not in lines:
+            lines.insert(0, "[Settings]")
+        open(path, "w").write("\n".join(lines) + "\n")
+
+
 def set_cursor(name=None, size=None):
     if name:
         subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
@@ -509,6 +542,7 @@ def set_cursor(name=None, size=None):
                     str(cursor_size())], check=False)
 
     _write_environment_d(name, size)
+    _write_xcursor_defaults(name or cursor_theme(), size or cursor_size())
 
     # сессия (niri + Qt/GTK, запущенные из него) читает XCURSOR_* из environment
     def mutator(text):
