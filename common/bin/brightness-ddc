@@ -76,7 +76,7 @@ schedule_apply() {
 
 case "${1:-get}" in
     get)
-        monitor_percent
+        desired_percent
         ;;
     up)
         step=${2:-$STEP_DEFAULT}
@@ -84,6 +84,7 @@ case "${1:-get}" in
         target=$((cur + step))
         [ "$target" -gt 100 ] && target=100
         printf '%s' "$target" > "$STATE"
+        pkill -RTMIN+8 -x waybar 2>/dev/null || true   # цифра меняется сразу
         schedule_apply
         ;;
     down)
@@ -92,11 +93,13 @@ case "${1:-get}" in
         target=$((cur - step))
         [ "$target" -lt 0 ] && target=0
         printf '%s' "$target" > "$STATE"
+        pkill -RTMIN+8 -x waybar 2>/dev/null || true
         schedule_apply
         ;;
     set)
         [ $# -ge 2 ] || { echo "нужно значение" >&2; exit 1; }
         printf '%s' "$2" > "$STATE"
+        pkill -RTMIN+8 -x waybar 2>/dev/null || true
         schedule_apply
         ;;
     apply)
