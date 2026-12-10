@@ -17,7 +17,7 @@
 
 window#waybar {
     background: transparent;
-    color: @accent;
+    color: #ffffff;
     padding: 0px 0px;
 }
 
@@ -46,7 +46,7 @@ window#waybar {
     border-radius: 14px;
     padding: 0 12px;
     margin: 0px;
-    color: @accent;
+    color: #ffffff;
     transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -262,10 +262,15 @@ tooltip label {
     border-color: alpha(@accent, 0.75);
 }
 
-/* акцентный текст для всех элементов бара */
+/* белый текст для всех элементов бара */
 #clock, #mpris, #language, #cpu, #memory, #battery, #backlight,
 #network, #bluetooth, #wireplumber, #tray, #window,
 #custom-brightness, #custom-capslock, #custom-power-profile,
 #custom-settings, #custom-power {
-    color: @accent;
+    color: #ffffff;
+}
+
+/* иконки трея белые */
+#tray {
+    color: #ffffff;
 }
