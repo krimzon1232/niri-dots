@@ -1,0 +1,20 @@
+@define-color accent #8f36c9;
+
+* {
+    font-family: "GeistMono Nerd Font Propo", "Geist", sans-serif;
+    font-size: 13px;
+    border: none;
+    border-radius: 0;
+}
+
+window#waybar {
+    background: transparent;
+}
+
+#tray {
+    background-color: rgba(24, 20, 31, 0.82);
+    border: 1px solid @accent;
+    border-radius: 14px;
+    padding: 4px 10px;
+    color: #ffffff;
+}

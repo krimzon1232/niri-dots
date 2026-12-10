@@ -1,0 +1,13 @@
+{
+    "layer": "overlay",
+    "position": "top",
+    "margin-top": 44,
+    "margin-right": 10,
+    "spacing": 6,
+    "modules-right": ["tray"],
+    "tray": {
+        "icon-size": 18,
+        "spacing": 10,
+        "tooltip": true
+    }
+}
