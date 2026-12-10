@@ -36,6 +36,7 @@ BACK = "\uf060  назад"
 ICONS = {
     "appearance": "\uf53f", "layout": "\uf00a", "screen": "\uf108",
     "wallpaper": "\uf03e", "keys": "\uf11c", "input": "\uf11b", "system": "\uf085",
+    "cursor": "\uf245",
 }
 ACCENTS = {
     "фиолетовый": ("purple", "8f36c9", "143, 54, 201"),
