@@ -36,6 +36,7 @@ input {
 environment {
     GTK_THEME "Adwaita:dark"
     QT_QPA_PLATFORMTHEME "kde"
+    XDG_MENU_PREFIX "plasma-"
 }
 
 // ─── Outputs ─────────────────────────────────────────────────────────────────
