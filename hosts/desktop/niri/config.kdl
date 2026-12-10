@@ -35,7 +35,7 @@ input {
 // scheme (BreezeDark) even outside a Plasma session.
 environment {
     EDITOR "micro"
-    QT_QPA_PLATFORMTHEME "kde"
+    QT_QPA_PLATFORMTHEME "qt6ct"
     XDG_MENU_PREFIX "plasma-"
 }
 
