@@ -110,7 +110,7 @@ BAR_HIDDEN = os.path.join(HOME, ".config/niri-settings/bar-hidden.json")
 
 
 def accent_hex(name):
-    if name == "свой":
+    if name in ("свой", "обои"):
         try:
             value = open(CUSTOM_ACCENT).read().strip().lstrip("#")
             if re.fullmatch(r"[0-9a-fA-F]{6}", value):
@@ -137,7 +137,7 @@ def accent_rgb(name):
 def current_accent():
     try:
         name = open(ACCENT_STATE).read().strip()
-        if name in ACCENTS or name == "свой":
+        if name in ACCENTS or name in ("свой", "обои"):
             return name
     except OSError:
         pass
@@ -364,6 +364,13 @@ def wallpaper_accent():
 
 
 def set_accent(name, hexcolor=None):
+    if name == "обои":
+        hexcolor = wallpaper_accent()
+        if not hexcolor:
+            notify("Не удалось взять цвет из обоев", "Попробуй позже или выбери цвет вручную")
+            return
+        os.makedirs(os.path.dirname(CUSTOM_ACCENT), exist_ok=True)
+        open(CUSTOM_ACCENT, "w").write(hexcolor + "\n")
     if name == "свой":
         entered = hexcolor
         if entered is None:
@@ -376,7 +383,7 @@ def set_accent(name, hexcolor=None):
             return
         os.makedirs(os.path.dirname(CUSTOM_ACCENT), exist_ok=True)
         open(CUSTOM_ACCENT, "w").write(entered + "\n")
-    elif name not in ACCENTS:
+    elif name not in ACCENTS and name != "обои":
         return
     old_name = current_accent()
     old_hex, old_rgb = accent_hex(old_name), accent_rgb(old_name)
@@ -1191,7 +1198,9 @@ def section_appearance(state):
             "Иконки: %s" % subprocess.run(["gsettings", "get", "org.gnome.desktop.interface",
                                            "icon-theme"], capture_output=True,
                                           text=True).stdout.strip().strip("'"),
-            "Цвет акцента: %s (#%s)" % (current_accent(), accent_hex(current_accent())),
+            "Цвет акцента: %s (#%s)" % (
+                "из обоев" if current_accent() == "обои" else current_accent(),
+                accent_hex(current_accent())),
             "Рамка окон",
             ICONS["cursor"] + "  Курсоры: %s / %d px" % (cursor_theme(), cursor_size()),
             BACK,
@@ -1256,12 +1265,8 @@ def section_appearance(state):
             if value:
                 name = value.split()[0]
                 if name == "из":
-                    hexcolor = wallpaper_accent()
-                    if hexcolor:
-                        os.makedirs(os.path.dirname(CUSTOM_ACCENT), exist_ok=True)
-                        open(CUSTOM_ACCENT, "w").write(hexcolor + "\n")
-                        set_accent("свой", hexcolor=hexcolor)
-                        notify("Акцент из обоев: #%s" % hexcolor)
+                    set_accent("обои")
+                    notify("Акцент из обоев: #%s" % accent_hex("обои"))
                 elif name.startswith("свой"):
                     set_accent("свой")
                 else:
@@ -1506,6 +1511,11 @@ def power_profiles():
 
 
 def main():
+    if "--wallpaper-accent" in sys.argv:
+        if current_accent() == "обои":
+            set_accent("обои")
+            print("акцент из обоев:", "#" + accent_hex("обои"))
+        return
     if "--accent-hex" in sys.argv:
         index = sys.argv.index("--accent-hex")
         value = (sys.argv[index + 1] if len(sys.argv) > index + 1 else "").lstrip("#").lower()
@@ -1518,7 +1528,7 @@ def main():
     if "--accent" in sys.argv:
         index = sys.argv.index("--accent")
         name = sys.argv[index + 1] if len(sys.argv) > index + 1 else ""
-        if name in ACCENTS:
+        if name in ACCENTS or name in ("обои", "свой"):
             set_accent(name)
             print("акцент:", current_accent(), "#" + accent_hex(current_accent()))
         return

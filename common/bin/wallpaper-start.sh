@@ -60,6 +60,12 @@ for _name in linux-wallpaperengine swaybg mpvpaper; do
     pkill -KILL -x "$_name" 2>/dev/null
 done
 
+# Если акцент выбран «из обоев» — пересчитываем его под новые обои.
+if [ -f "$HOME/.config/niri-settings/accent" ] \
+        && [ "$(head -1 "$HOME/.config/niri-settings/accent" 2>/dev/null)" = "обои" ]; then
+    ( sleep 2; "$HOME/.local/bin/niri-settings" --wallpaper-accent >/dev/null 2>&1 ) &
+fi
+
 case "$kind" in
     WE)
         if [ ! -x "$WE_BIN" ] || [ ! -d "$WS/$value" ]; then
