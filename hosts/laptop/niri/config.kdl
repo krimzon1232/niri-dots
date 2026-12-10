@@ -64,7 +64,7 @@ layout {
     focus-ring {
         width 3
         active-color "#8f36c9"
-        inactive-color "#270e38"
+        inactive-color "#270e3800"
     }
 
     // A border is drawn around every window. Disabled: the focus ring above is

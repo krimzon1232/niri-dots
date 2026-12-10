@@ -562,6 +562,38 @@ def set_cursor(name=None, size=None):
     niri_edit(mutator)
 
 
+def ring_inactive_enabled():
+    """Есть ли у неактивных окон обводка (focus-ring без прозрачности)."""
+    try:
+        match = re.search(r"focus-ring\s*\{(.*?)\n\s*\}", open(NIRI_CFG).read(), re.S)
+    except OSError:
+        return False
+    if not match:
+        return False
+    color = re.search(r'inactive-color\s+"?#([0-9a-fA-F]{6,8})', match.group(1))
+    if not color:
+        return True
+    value = color.group(1)
+    return not (len(value) == 8 and value[6:].lower() == "00")
+
+
+def set_ring_inactive(enabled):
+    hexcolor = accent_hex(current_accent())
+    target = "#" + hexcolor if enabled else "#" + hexcolor + "00"
+
+    def mutator(text):
+        match = re.search(r'(focus-ring\s*\{.*?)(\n\s*inactive-color\s+)"#[0-9a-fA-F]{6,8}"', text, re.S)
+        if match:
+            return text[:match.start()] + match.group(1) + match.group(2) + '"%s"' % target + text[match.end():]
+        # нет строки inactive-color — добавляем в блок
+        match = re.search(r"(focus-ring\s*\{)(.*?)(\n\s*\})", text, re.S)
+        if not match:
+            return text
+        return text.replace(match.group(0), match.group(1) + match.group(2)
+                            + "\n        inactive-color \"%s\"" % target + match.group(3), 1)
+    niri_edit(mutator)
+
+
 def current_gaps():
     try:
         match = re.search(r"\n\s*gaps (\d+)", open(NIRI_CFG).read())
@@ -856,6 +888,7 @@ def section_appearance(state):
                                            "icon-theme"], capture_output=True,
                                           text=True).stdout.strip().strip("'"),
             "Цвет акцента: %s (#%s)" % (current_accent(), accent_hex(current_accent())),
+            "Обводка неактивных окон: %s" % ("вкл" if ring_inactive_enabled() else "выкл"),
             ICONS["cursor"] + "  Курсоры: %s / %d px" % (cursor_theme(), cursor_size()),
             BACK,
         ])
@@ -903,6 +936,8 @@ def section_appearance(state):
             if value:
                 subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
                                 "icon-theme", value], check=False)
+        elif choice.startswith("Обводка"):
+            set_ring_inactive(not ring_inactive_enabled())
         elif "Курсоры" in choice:
             section_cursor()
         elif choice.startswith("Цвет акцента"):
