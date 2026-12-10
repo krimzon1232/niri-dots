@@ -727,42 +727,68 @@ def _pick_color(state):
         set_border_color(target)
 
 
+def _ring_active_menu():
+    while True:
+        active = ring_color("active")
+        choice = pick("рамка активная", [
+            "Вкл/выкл: %s" % ("вкл" if active else "выкл"),
+            "Цвет: %s" % (("#" + active) if active else "выкл"),
+            "Толщина: %d px" % ring_width(),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Вкл/выкл"):
+            set_ring_enabled(active is None)
+        elif choice.startswith("Цвет"):
+            _pick_color("active")
+        elif choice.startswith("Толщина"):
+            value = pick("толщина активной рамки", ["%d px" % v for v in range(1, 7)])
+            if value:
+                set_ring_width(int(value.split()[0]))
+
+
+def _ring_inactive_menu():
+    while True:
+        on = border_enabled()
+        color = border_color()
+        choice = pick("рамка неактивная", [
+            "Вкл/выкл: %s" % ("вкл" if on else "выкл"),
+            "Цвет: %s" % (("#" + color) if color else "выкл"),
+            "Толщина: %d px" % border_width(),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Вкл/выкл"):
+            new_state = not on
+            set_border(new_state)
+            if new_state and border_color() is None:
+                set_border_color(darken(accent_hex(current_accent())))
+        elif choice.startswith("Цвет"):
+            _pick_color("border")
+        elif choice.startswith("Толщина"):
+            value = pick("толщина неактивной рамки", ["%d px" % v for v in range(1, 7)])
+            if value:
+                set_border_width(int(value.split()[0]))
+
+
 def section_ring():
     while True:
         active = ring_color("active")
         border_on = border_enabled()
         choice = pick("рамка окон", [
             "Активная (фокус): %s, %d px" % (("#" + active) if active else "выкл", ring_width()),
-            "Активная: вкл/выкл (%s)" % ("вкл" if active else "выкл"),
-            "Активная: цвет",
-            "Активная: толщина",
-            "Неактивная (всегда): %s, %d px" % (("#" + (border_color() or "—") if border_on else "выкл", border_width())),
-            "Неактивная: цвет",
-            "Неактивная: толщина",
-            "Неактивная: вкл/выкл (%s)" % ("вкл" if border_on else "выкл"),
+            "Неактивная (всегда): %s, %d px" % (
+                ("#" + (border_color() or "—")) if border_on else "выкл", border_width()),
             BACK,
         ])
         if choice is None or choice == BACK:
             return
-        if choice.startswith("Активная: вкл/выкл"):
-            set_ring_enabled(active is None)
-        elif choice.startswith("Активная: цвет"):
-            _pick_color("active")
-        elif choice.startswith("Активная: толщина"):
-            value = pick("толщина активной рамки", ["%d px" % v for v in range(1, 7)])
-            if value:
-                set_ring_width(int(value.split()[0]))
-        elif choice.startswith("Неактивная: цвет"):
-            _pick_color("border")
-        elif choice.startswith("Неактивная: толщина"):
-            value = pick("толщина неактивной рамки", ["%d px" % v for v in range(1, 7)])
-            if value:
-                set_border_width(int(value.split()[0]))
-        elif choice.startswith("Неактивная: вкл/выкл"):
-            new_state = not border_on
-            set_border(new_state)
-            if new_state and border_color() is None:
-                set_border_color(darken(accent_hex(current_accent())))
+        if choice.startswith("Активная"):
+            _ring_active_menu()
+        elif choice.startswith("Неактивная"):
+            _ring_inactive_menu()
 
 
 def current_gaps():
