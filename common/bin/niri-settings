@@ -928,26 +928,32 @@ def outputs():
 
 
 def primary_output():
+    """(имя, геометрия, масштаб, режимы, текущая герцовка)."""
     for name, info in outputs().items():
         logical = info.get("logical") or {}
         if logical.get("width"):
-            modes = []
+            modes, rates = [], []
             for mode in info.get("modes") or []:
-                modes.append("%dx%d@%d" % (mode["width"], mode["height"],
-                                           round((mode.get("refresh_rate") or 0) / 1000)))
-            return name, "%dx%d" % (logical["width"], logical["height"]), logical.get("scale", 1.0), modes
-    return None, "—", 1.0, []
+                rate = round((mode.get("refresh_rate") or 0) / 1000)
+                modes.append("%dx%d@%d" % (mode["width"], mode["height"], rate))
+                rates.append(rate)
+            current = info.get("current_mode")
+            current_rate = rates[current] if isinstance(current, int) and 0 <= current < len(rates) \
+                else (rates[0] if rates else 0)
+            return (name, "%dx%d" % (logical["width"], logical["height"]),
+                    logical.get("scale", 1.0), modes, current_rate)
+    return None, "—", 1.0, [], 0
 
 
 def set_mode(rate):
-    name, _, _, _ = primary_output()
+    name, _, _, _, _ = primary_output()
     if not name:
         return
     subprocess.run(["niri", "msg", "output", name, "mode", "1920x1080@%d" % rate], check=False)
 
 
 def set_scale(scale):
-    name, _, _, _ = primary_output()
+    name, _, _, _, _ = primary_output()
     if name:
         subprocess.run(["niri", "msg", "output", name, "scale", str(scale)], check=False)
 
@@ -1298,12 +1304,12 @@ def section_layout():
 
 def section_screen():
     while True:
-        name, geometry, scale, modes = primary_output()
+        name, geometry, scale, modes, current_rate = primary_output()
         rates = sorted({int(m.split("@")[1]) for m in modes}, reverse=True)
         brightness = brightness_now()
         choice = pick(ICONS["screen"] + "  экран", [
             "Монитор: %s %s" % (name or "—", geometry),
-            "Частота: %s Гц" % (rates[0] if rates else "—"),
+            "Частота: %s Гц" % (current_rate if rates else "—"),
             "Масштаб: %s" % scale,
             "Яркость: %s%%" % (brightness if brightness is not None else "—"),
             BACK,
@@ -1311,7 +1317,8 @@ def section_screen():
         if choice is None or choice == BACK:
             return
         if choice.startswith("Монитор"):
-            pick("информация", ["%s: %s, scale %s" % (name or "—", geometry, scale)] + modes)
+            pick("информация", ["%s: %s, scale %s, %d Гц" % (
+                name or "—", geometry, scale, current_rate)] + modes)
         elif choice.startswith("Частота"):
             value = pick("частота", ["%d Гц" % r for r in rates])
             if value:
