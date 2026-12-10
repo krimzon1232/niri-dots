@@ -173,6 +173,7 @@ binds {
     Mod+T hotkey-overlay-title="Terminal: kitty" { spawn "kitty"; }
     Mod+D hotkey-overlay-title="Launcher: fuzzel" { spawn "fuzzel"; }
     Mod+Shift+X hotkey-overlay-title="Power menu" { spawn-sh "~/.local/bin/power-menu.sh"; }
+    Mod+Shift+Comma hotkey-overlay-title="Настройки niri" { spawn-sh "~/.local/bin/niri-settings"; }
     Mod+Period hotkey-overlay-title="Эмодзи → буфер" { spawn-sh "~/.local/bin/emoji-pick.sh"; }
     Mod+Shift+G hotkey-overlay-title="Пипетка: цвет экрана → буфер" { spawn-sh "~/.local/bin/color-pick.sh"; }
     Mod+Shift+W hotkey-overlay-title="Обои: галерея Wallpaper Engine" { spawn-sh "python3 ~/.local/bin/wallpaper-gallery.py"; }

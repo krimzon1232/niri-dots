@@ -36,6 +36,15 @@ window#waybar {
 #memory,
 #battery,
 #tray,
+#custom-settings {
+    color: #b4befe;
+    padding: 0 11px;
+}
+
+#custom-settings:hover {
+    background-color: rgba(143, 54, 201, 0.35);
+}
+
 #custom-power {
     background-color: rgba(24, 20, 31, 0.70);
     border: 1px solid rgba(143, 54, 201, 0.30);

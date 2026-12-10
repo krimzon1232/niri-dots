@@ -26,6 +26,7 @@
         "custom/power-profile",
         "battery",
         "tray",
+        "custom/settings",
         "custom/power"
     ],
     "niri/workspaces": {
@@ -174,5 +175,10 @@
         "tooltip": true,
         "on-click": "pavucontrol",
         "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+    },
+    "custom/settings": {
+        "format": "",
+        "tooltip": false,
+        "on-click": "/home/krim/.local/bin/niri-settings"
     }
 }

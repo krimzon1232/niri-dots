@@ -25,6 +25,7 @@
         "cpu",
         "memory",
         "tray",
+        "custom/settings",
         "custom/power"
     ],
     "niri/workspaces": {
@@ -151,5 +152,10 @@
         "tooltip": false,
         "on-scroll-up": "/home/krim/.local/bin/brightness-ddc up 3",
         "on-scroll-down": "/home/krim/.local/bin/brightness-ddc down 3"
+    },
+    "custom/settings": {
+        "format": "",
+        "tooltip": false,
+        "on-click": "/home/krim/.local/bin/niri-settings"
     }
 }

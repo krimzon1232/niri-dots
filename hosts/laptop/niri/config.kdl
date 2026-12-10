@@ -168,6 +168,7 @@ binds {
     Mod+T hotkey-overlay-title="Terminal: kitty" { spawn "kitty"; }
     Mod+D hotkey-overlay-title="Launcher: fuzzel" { spawn "fuzzel"; }
     Mod+Shift+X hotkey-overlay-title="Power menu" { spawn-sh "~/.local/bin/power-menu.sh"; }
+    Mod+Shift+Comma hotkey-overlay-title="Настройки niri" { spawn-sh "~/.local/bin/niri-settings"; }
     Mod+Shift+B hotkey-overlay-title="Профиль питания (perf → balanced → saver)" { spawn-sh "~/.local/bin/power-profile next"; }
     Mod+Period hotkey-overlay-title="Эмодзи → буфер" { spawn-sh "~/.local/bin/emoji-pick.sh"; }
     Mod+Shift+G hotkey-overlay-title="Пипетка: цвет экрана → буфер" { spawn-sh "~/.local/bin/color-pick.sh"; }
