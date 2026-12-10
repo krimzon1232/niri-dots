@@ -267,6 +267,102 @@ def _rewrite_qt6ct(hexcolor):
     open(target, "w").write("\n".join(out) + "\n")
 
 
+def _rgb01_to_hex(r, g, b):
+    return "".join("%02x" % max(0, min(255, int(round(v * 255)))) for v in (r, g, b))
+
+
+def _vivid(hexcolor, min_sat=0.55, target_val=0.78):
+    """Подтягивает насыщенность и яркость: цвета обоев часто тёмные и блёклые."""
+    r, g, b = (int(hexcolor[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    cmax, cmin = max(r, g, b), min(r, g, b)
+    delta = cmax - cmin
+    hue = 0 if delta == 0 else (
+        60 * (((g - b) / delta) % 6) if cmax == r else
+        60 * ((b - r) / delta + 2) if cmax == g else
+        60 * ((r - g) / delta + 4))
+    sat = min_sat if delta == 0 else max(min_sat, delta / cmax)
+    value = target_val
+    c = value * sat
+    x = c * (1 - abs((hue / 60) % 2 - 1))
+    m = value - c
+    sector = int(hue // 60) % 6
+    rgb = [(c, x, 0), (x, c, 0), (0, c, x), (0, x, c), (x, 0, c), (c, 0, x)][sector]
+    return _rgb01_to_hex(rgb[0] + m, rgb[1] + m, rgb[2] + m)
+
+
+def _image_accent(path):
+    """Самый насыщенный пиксель из превью (ffmpeg, без внешних библиотек)."""
+    try:
+        raw = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", path, "-vf", "scale=6:6",
+             "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+            capture_output=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if len(raw) < 3:
+        return None
+    best, best_score = None, -1
+    for index in range(0, len(raw) - 2, 3):
+        r, g, b = raw[index] / 255, raw[index + 1] / 255, raw[index + 2] / 255
+        cmax, cmin = max(r, g, b), min(r, g, b)
+        score = (cmax - cmin) * cmax
+        if score > best_score:
+            best, best_score = (r, g, b), score
+    return _rgb01_to_hex(*best) if best else None
+
+
+def wallpaper_accent():
+    """Акцент из текущих обоев: schemecolor у WE, иначе цвет превью/кадра."""
+    try:
+        line = open(WP_CFG).readline().strip()
+    except OSError:
+        return None
+    kind, _, value = line.partition("|")
+    if kind == "WE":
+        # Wallpaper Engine хранит цвет схемы в project.json
+        for root in (os.path.join(HOME, ".config/wallpaper/workshop"),):
+            pass
+        project = None
+        for base in ("/disk1/Steam/steamapps/workshop/content/431960",
+                     os.path.join(HOME, ".local/share/Steam/steamapps/workshop/content/431960"),
+                     os.path.join(HOME, ".steam/steam/steamapps/workshop/content/431960")):
+            candidate = os.path.join(base, value, "project.json")
+            if os.path.exists(candidate):
+                project = candidate
+                break
+        if project:
+            try:
+                data = json.load(open(project))
+                raw = data["general"]["properties"]["schemecolor"]["value"]
+                parts = [float(x) for x in raw.split()]
+                if len(parts) == 3:
+                    return _vivid(_rgb01_to_hex(*parts))
+            except (OSError, ValueError, KeyError, IndexError):
+                pass
+        # запасной путь: превью обоев
+        for base in ("/disk1/Steam/steamapps/workshop/content/431960",
+                     os.path.join(HOME, ".local/share/Steam/steamapps/workshop/content/431960")):
+            preview = os.path.join(base, value, "preview.jpg")
+            if os.path.exists(preview):
+                color = _image_accent(preview)
+                return _vivid(color) if color else None
+        return None
+    if kind == "VIDEO":
+        frame = os.path.join(HOME, ".cache/wallpaper-video-frame.jpg")
+        color = _image_accent(frame) if os.path.exists(frame) else None
+        if not color:
+            try:
+                subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", value,
+                                "-frames:v", "1", "-vf", "scale=320:-1", frame],
+                               capture_output=True, timeout=20)
+                color = _image_accent(frame)
+            except (OSError, subprocess.TimeoutExpired):
+                color = None
+        return _vivid(color) if color else None
+    color = _image_accent(value) if value and os.path.exists(value) else None
+    return _vivid(color) if color else None
+
+
 def set_accent(name, hexcolor=None):
     if name == "свой":
         entered = hexcolor
@@ -1152,11 +1248,24 @@ def section_appearance(state):
             items = []
             for name, (_gnome, hexcolor, _rgb) in ACCENTS.items():
                 items.append(("%s  #%s" % (name, hexcolor), swatch(hexcolor)))
+            from_wp = wallpaper_accent()
+            if from_wp:
+                items.append(("из обоев  #%s" % from_wp, swatch(from_wp)))
             items.append(("свой цвет…", swatch(accent_hex(current_accent()))))
             value = pick("акцент", items)
             if value:
                 name = value.split()[0]
-                set_accent("свой" if name.startswith("свой") else name)
+                if name == "из":
+                    hexcolor = wallpaper_accent()
+                    if hexcolor:
+                        os.makedirs(os.path.dirname(CUSTOM_ACCENT), exist_ok=True)
+                        open(CUSTOM_ACCENT, "w").write(hexcolor + "\n")
+                        set_accent("свой", hexcolor=hexcolor)
+                        notify("Акцент из обоев: #%s" % hexcolor)
+                elif name.startswith("свой"):
+                    set_accent("свой")
+                else:
+                    set_accent(name)
 
 
 def section_layout():
