@@ -39,7 +39,6 @@ window#waybar {
 #memory,
 #battery,
 #tray,
-#custom-tray-toggle,
 #custom-settings,
 #custom-power {
     background-color: rgba(24, 20, 31, 0.70);
@@ -269,14 +268,4 @@ tooltip label {
 #custom-brightness, #custom-capslock, #custom-power-profile,
 #custom-settings, #custom-power {
     color: @accent;
-}
-
-/* трей: монохромные иконки белые, шеврон-переключатель */
-#tray {
-    color: #ffffff;
-}
-
-#custom-tray-toggle {
-    color: @accent;
-    padding: 0 10px;
 }

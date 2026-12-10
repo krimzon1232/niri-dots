@@ -24,7 +24,7 @@
         "custom/brightness",
         "cpu",
         "memory",
-        "custom/tray-toggle",
+        "tray",
         "custom/settings",
         "custom/power"
     ],
@@ -157,11 +157,5 @@
         "format": "",
         "tooltip": false,
         "on-click": "/home/krim/.local/bin/niri-settings"
-    },
-    "custom/tray-toggle": {
-        "exec": "/home/krim/.local/bin/tray-state.sh",
-        "interval": 1,
-        "tooltip": false,
-        "on-click": "/home/krim/.local/bin/tray-toggle.sh"
     }
 }
