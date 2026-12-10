@@ -189,6 +189,26 @@ gdbus call --session --dest org.freedesktop.portal.Desktop \
 убивает. Используй `pkill -f 'linux-wallpaperengine --assets-dir'` (в
 `wallpaper-start.sh` уже так).
 
+**У другого пользователя уведомления выглядят «как в niri», а не в KDE.** Пакет
+`mako` ставит systemd-user юнит с `BusName=org.freedesktop.Notifications`, поэтому
+D-Bus поднимает его любому пользователю, и в Plasma он перехватывает уведомления у
+`plasmashell`. Лечится подменой юнита у этого пользователя на пустышку без `BusName`:
+
+```bash
+sudo tee /home/USER/.config/systemd/user/mako.service >/dev/null <<'EOF'
+[Unit]
+Description=mako disabled for this user (Plasma owns notifications)
+[Service]
+Type=oneshot
+ExecStart=/bin/true
+EOF
+sudo chown USER:USER /home/USER/.config/systemd/user/mako.service
+sudo -u USER XDG_RUNTIME_DIR=/run/user/$(id -u USER) systemctl --user daemon-reload
+```
+
+После этого один раз перезапустить `plasmashell` у этого пользователя, чтобы он занял
+имя `org.freedesktop.Notifications`.
+
 **Модуль waybar не видит скрипт.** niri не всегда прокидывает `~/.local/bin` в PATH
 потомкам — в конфигах пути абсолютные, менять их только вместе с `$HOME`.
 
