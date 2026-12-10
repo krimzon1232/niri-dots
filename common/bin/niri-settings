@@ -421,13 +421,59 @@ def image_candidates():
 
 # ────────────────────────────────── меню ────────────────────────────────────
 
+SWATCH_DIR = os.path.join(HOME, ".config/niri-settings/swatches")
+
+
+def _write_png(path, rgb, size=22):
+    import struct
+    import zlib
+    r, g, b = rgb
+    raw = b""
+    radius = size / 2 - 1
+    for y in range(size):
+        raw += b"\x00"
+        for x in range(size):
+            dx, dy = x - size / 2 + 0.5, y - size / 2 + 0.5
+            if dx * dx + dy * dy <= radius * radius:
+                raw += bytes((r, g, b, 255))
+            else:
+                raw += bytes((0, 0, 0, 0))
+
+    def chunk(tag, data):
+        return (struct.pack(">I", len(data)) + tag + data
+                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+    png += chunk(b"IDAT", zlib.compress(raw))
+    png += chunk(b"IEND", b"")
+    open(path, "wb").write(png)
+
+
+def swatch(hexcolor):
+    """Цветной кружок для dmenu-строки (fuzzel рисует иконки по протоколу rofi)."""
+    os.makedirs(SWATCH_DIR, exist_ok=True)
+    path = os.path.join(SWATCH_DIR, hexcolor + ".png")
+    if not os.path.exists(path):
+        rgb = tuple(int(hexcolor[i:i + 2], 16) for i in (0, 2, 4))
+        _write_png(path, rgb)
+    return path
+
+
 def pick(prompt, options):
     if not options:
         return None
+    lines = []
+    for item in options:
+        if isinstance(item, tuple):
+            label, icon = item
+            lines.append("%s\x00icon\x1f%s" % (label, icon))
+        else:
+            lines.append(item)
     result = subprocess.run(
         ["fuzzel", "--dmenu", "--lines", "14", "--width", "52", "--prompt", prompt + " > "],
-        input="\n".join(options) + "\n", capture_output=True, text=True)
-    return result.stdout.strip() or None
+        input="\n".join(lines) + "\n", capture_output=True, text=True)
+    return result.stdout.split("\x00")[0].strip() or None
 
 
 def ask(prompt, default=""):
@@ -842,6 +888,17 @@ def main():
         if name in ACCENTS:
             set_accent(name)
             print("акцент:", current_accent(), "#" + accent_hex(current_accent()))
+        return
+    if "--accent-menu" in sys.argv:
+        items = []
+        for name, (_g, hexcolor, _r) in ACCENTS.items():
+            items.append(("%s  #%s" % (name, hexcolor), swatch(hexcolor)))
+        items.append(("свой цвет…", swatch(accent_hex(current_accent()))))
+        value = pick("акцент", items)
+        if value:
+            name = value.split()[0]
+            set_accent("свой" if name.startswith("свой") else name)
+            print("выбрано:", name)
         return
     if "--dump" in sys.argv:
         print("состояние:", read_state())
