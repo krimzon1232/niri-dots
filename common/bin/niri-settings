@@ -121,6 +121,14 @@ def accent_hex(name):
     return ACCENTS[name][1]
 
 
+def darken(hexcolor, factor=0.62):
+    """Смешивает акцент с фоном бара — получается более тёмный оттенок."""
+    base = (24, 20, 31)  # #18141f, цвет фона плашек
+    rgb = [int(hexcolor[i:i + 2], 16) for i in (0, 2, 4)]
+    mixed = [int(channel * factor + bg * (1 - factor)) for channel, bg in zip(rgb, base)]
+    return "".join("%02x" % max(0, min(255, value)) for value in mixed)
+
+
 def accent_rgb(name):
     hexcolor = accent_hex(name)
     return ", ".join(str(int(hexcolor[i:i + 2], 16)) for i in (0, 2, 4))
@@ -350,9 +358,19 @@ def set_accent(name, hexcolor=None):
     except OSError:
         pass
 
-    # niri: фокус-ринг
-    niri_edit(lambda t: re.sub(r'(\n\s*active-color )"#[0-9a-fA-F]{6}"',
-                               r'\g<1>"#%s"' % hexcolor, t, count=1))
+    # niri: фокус-ринг и рамка — тёмный оттенок акцента
+    dark = darken(hexcolor)
+
+    def _ring(text):
+        text = re.sub(r'(focus-ring\s*\{[^}]*?active-color\s+)"#[0-9a-fA-F]{6,8}"',
+                      r'\g<1>"#%s"' % dark, text, count=1, flags=re.S)
+        text = re.sub(r'(border\s*\{[^}]*?active-color\s+)"#[0-9a-fA-F]{6,8}"',
+                      r'\g<1>"#%s"' % dark, text, count=1, flags=re.S)
+        text = re.sub(r'(border\s*\{[^}]*?inactive-color\s+)"#[0-9a-fA-F]{6,8}"',
+                      r'\g<1>"#%s"' % dark, text, count=1, flags=re.S)
+        return text
+
+    niri_edit(_ring)
 
     _rewrite_kdeglobals(hexcolor)
     _rewrite_qt6ct(hexcolor)
