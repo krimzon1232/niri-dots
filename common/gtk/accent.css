@@ -1,0 +1,7 @@
+/* акцент под палитру niri/waybar (фиолетовый) */
+@define-color accent_color #8f36c9;
+@define-color accent_bg_color #8f36c9;
+@define-color accent_fg_color #ffffff;
+@define-color theme_selected_bg_color #8f36c9;
+@define-color theme_selected_fg_color #ffffff;
+@define-color theme_focused_bg_color #8f36c9;

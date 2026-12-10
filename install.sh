@@ -154,6 +154,24 @@ else
     fi
 fi
 
+step "акцент GTK под палитру"
+for dir in "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"; do
+    file="$dir/gtk.css"
+    if [ "$DRY" = 1 ]; then
+        note "[dry] accent → $file"
+        continue
+    fi
+    mkdir -p "$dir"; touch "$file"
+    if ! grep -q "акцент под палитру" "$file"; then
+        printf '\n' >> "$file"
+        cat "$REPO_DIR/common/gtk/accent.css" >> "$file"
+        note "accent → $file"
+    fi
+done
+if [ "$DRY" = 0 ] && command -v gsettings >/dev/null 2>&1; then
+    gsettings set org.gnome.desktop.interface accent-color 'purple' 2>/dev/null || true
+fi
+
 step "конфиги"
 install_rendered "$REPO_DIR/hosts/$HOST/niri/config.kdl"      "$HOME/.config/niri/config.kdl"
 install_rendered "$REPO_DIR/hosts/$HOST/waybar/config.jsonc"  "$HOME/.config/waybar/config.jsonc"
