@@ -72,7 +72,7 @@ layout {
     // A border is drawn around every window. Disabled: the focus ring above is
     // already doing this job, and both at once looks heavy.
     border {
-        // off
+        off
         width 2
         active-color "#270e38"
         inactive-color "#270e38"
