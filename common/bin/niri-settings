@@ -851,12 +851,21 @@ def set_scale(scale):
 
 # ─────────────────────────────── обои: три источника ────────────────────────
 
+VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".mov", ".m4v")
+
+
+def wallpaper_kind(path):
+    return "VIDEO" if path.lower().endswith(VIDEO_EXTS) else "STATIC"
+
+
 def wallpaper_current():
     try:
         line = open(WP_CFG).readline().strip()
         kind, _, value = line.partition("|")
         if kind == "WE":
             return "Wallpaper Engine: %s" % value
+        if kind == "VIDEO":
+            return "видео: %s" % os.path.basename(value)
         return "файл: %s" % os.path.basename(value)
     except OSError:
         return "не заданы"
@@ -880,7 +889,8 @@ def image_candidates():
             if depth > 2:
                 continue
             for name in files:
-                if name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+                if name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")
+                                         + VIDEO_EXTS):
                     found.append(os.path.join(base, name))
     return sorted(found)
 
@@ -1218,11 +1228,12 @@ def section_wallpaper():
         elif choice.startswith("Из файла"):
             result = subprocess.run(
                 ["zenity", "--file-selection", "--title=Обои",
-                 "--file-filter=Изображения | *.png *.jpg *.jpeg *.webp"],
+                 "--file-filter=Изображения | *.png *.jpg *.jpeg *.webp",
+                 "--file-filter=Видео | *.mp4 *.webm *.mkv *.mov *.m4v"],
                 capture_output=True, text=True)
             path = result.stdout.strip()
             if path:
-                apply_wallpaper("STATIC", path)
+                apply_wallpaper(wallpaper_kind(path), path)
         elif choice.startswith("Из папок"):
             files = image_candidates()
             if not files:
@@ -1231,7 +1242,7 @@ def section_wallpaper():
             labels = {os.path.relpath(f, HOME): f for f in files}
             value = pick("обои из папок", list(labels))
             if value:
-                apply_wallpaper("STATIC", labels[value])
+                apply_wallpaper(wallpaper_kind(labels[value]), labels[value])
 
 
 def section_keys():

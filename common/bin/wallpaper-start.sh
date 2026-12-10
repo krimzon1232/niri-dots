@@ -4,6 +4,7 @@
 # Config file: ~/.config/wallpaper/current, one line:
 #   WE|<workshop-id>      Wallpaper Engine scene/video/web via linux-wallpaperengine
 #   STATIC|<image-path>   plain image via swaybg
+#   VIDEO|<video-path>    mp4/webm/mkv via mpvpaper (fallback: первый кадр в swaybg)
 #
 # Both renderers are killed first, so switching never leaves two wallpapers stacked.
 set -u
@@ -29,6 +30,8 @@ DEFAULT_STATIC="$HOME/.local/share/wallpapers/Ant-Dark-wallpapers/Ant-Dark.jpg"
 WE_BIN=$(command -v linux-wallpaperengine 2>/dev/null || true)
 [ -n "$WE_BIN" ] || WE_BIN="$HOME/.local/bin/linux-wallpaperengine"
 [ -x "$WE_BIN" ] || WE_BIN=/usr/local/bin/linux-wallpaperengine
+
+VIDEO_BIN=$(command -v mpvpaper 2>/dev/null || true)
 
 mkdir -p "$(dirname "$CFG")"
 [ -s "$CFG" ] || printf 'STATIC|%s\n' "$DEFAULT_STATIC" > "$CFG"
@@ -74,6 +77,20 @@ case "$kind" in
             done < "$PROP_FILE"
         fi
         exec "$WE_BIN" "$@"
+        ;;
+    VIDEO)
+        if [ -n "$VIDEO_BIN" ] && [ -f "$value" ]; then
+            # -f: демонизируется, -l background: под всеми окнами
+            exec "$VIDEO_BIN" -f -l background \
+                -o "no-audio loop hwdec=auto panscan=1.0" '*' "$value"
+        fi
+        # mpvpaper нет или файл не найден — показываем первый кадр статикой
+        FRAME="$HOME/.cache/wallpaper-video-frame.jpg"
+        if command -v ffmpeg >/dev/null 2>&1 && [ -f "$value" ] \
+                && ffmpeg -y -loglevel error -i "$value" -frames:v 1 "$FRAME" 2>/dev/null; then
+            exec swaybg -i "$FRAME"
+        fi
+        exec swaybg -i "$DEFAULT_STATIC"
         ;;
     *)
         exec swaybg -i "${value:-$DEFAULT_STATIC}"
