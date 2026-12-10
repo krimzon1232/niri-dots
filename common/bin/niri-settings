@@ -794,6 +794,7 @@ def section_appearance(state):
                                            "icon-theme"], capture_output=True,
                                           text=True).stdout.strip().strip("'"),
             "Цвет акцента: %s (#%s)" % (current_accent(), accent_hex(current_accent())),
+            ICONS["cursor"] + "  Курсоры: %s / %d px" % (cursor_theme(), cursor_size()),
             BACK,
         ])
         if choice is None or choice == BACK:
@@ -840,6 +841,8 @@ def section_appearance(state):
             if value:
                 subprocess.run(["gsettings", "set", "org.gnome.desktop.interface",
                                 "icon-theme", value], check=False)
+        elif choice.startswith("Курсоры"):
+            section_cursor()
         elif choice.startswith("Цвет акцента"):
             items = []
             for name, (_gnome, hexcolor, _rgb) in ACCENTS.items():
@@ -1113,7 +1116,6 @@ def main():
             ICONS["wallpaper"] + "  Обои",
             ICONS["keys"] + "  Клавиши",
             ICONS["input"] + "  Ввод",
-            ICONS["cursor"] + "  Курсоры",
             ICONS["system"] + "  Система",
             "Закрыть",
         ])
@@ -1131,8 +1133,6 @@ def main():
             section_keys()
         elif "Ввод" in choice:
             section_input()
-        elif "Курсоры" in choice:
-            section_cursor()
         elif "Система" in choice:
             section_system()
 
