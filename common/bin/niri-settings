@@ -264,11 +264,13 @@ def niri_edit(mutator):
                                capture_output=True, text=True)
         if check.returncode != 0:
             raise RuntimeError(check.stderr.strip()[:200])
-        subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
+        subprocess.run(["niri", "msg", "action", "load-config-file"], check=False,
+                       capture_output=True)
         return True
     except Exception:
         open(NIRI_CFG, "w").write(original)
-        subprocess.run(["niri", "msg", "action", "load-config-file"], check=False)
+        subprocess.run(["niri", "msg", "action", "load-config-file"], check=False,
+                       capture_output=True)
         return False
 
 
