@@ -136,41 +136,90 @@ def current_accent():
 
 
 def _rewrite_kdeglobals(hexcolor):
-    """Qt/KDE-приложения (Breeze через plasma-integration) берут цвета отсюда."""
+    """Qt/KDE-приложения (Breeze через plasma-integration) берут цвета отсюда.
+
+    Красим в акцент всё, чем Qt-приложения (включая Telegram Desktop) реально
+    пользуются: фокус, hover, выделение и ссылки — во всех секциях [Colors:*].
+    """
     path = os.path.join(HOME, ".config/kdeglobals")
     rgb = ",".join(str(int(hexcolor[i:i + 2], 16)) for i in (0, 2, 4))
-    if not os.path.exists(path):
-        # нет KDE-конфига (ноутбук без Plasma): минимальный, чтобы Qt-приложения
-        # получили тёмную схему и наш акцент
-        open(path, "w").write(
-            "[General]\nAccentColor=%s\nColorScheme=BreezeDark\n"
-            "[Colors:Selection]\nBackgroundNormal=%s\nForegroundNormal=255,255,255\n" % (rgb, rgb))
+
+    scheme = "/usr/share/color-schemes/BreezeDark.colors"
+    if not os.path.exists(path) or "[Colors:Window]" not in open(path).read():
+        # нет полной палитры (ноутбук без Plasma) — берём BreezeDark и красим акцентом
+        base = []
+        if os.path.exists(scheme):
+            section = ""
+            for line in open(scheme).read().splitlines():
+                stripped = line.strip()
+                if stripped.startswith("[") and stripped.endswith("]"):
+                    section = stripped
+                    base.append(stripped)
+                    continue
+                if not section.startswith("[Colors") or "=" not in stripped:
+                    continue
+                key = stripped.split("=", 1)[0]
+                if key in ("DecorationFocus", "DecorationHover", "ForegroundLink", "ForegroundVisited"):
+                    base.append(key + "=" + rgb)
+                elif section == "[Colors:Selection]" and key == "BackgroundNormal":
+                    base.append("BackgroundNormal=" + rgb)
+                elif section == "[Colors:Selection]" and key == "ForegroundNormal":
+                    base.append("ForegroundNormal=255,255,255")
+                else:
+                    base.append(stripped)
+        if not base:
+            # схем нет вообще: минимальная тёмная палитра, чтобы Qt-приложения
+            # (Telegram Desktop и т.п.) получили тёмный фон и акцент
+            base = [
+                "[Colors:Window]", "BackgroundNormal=38,38,38", "ForegroundNormal=239,240,241",
+                "DecorationFocus=" + rgb, "DecorationHover=" + rgb,
+                "[Colors:View]", "BackgroundNormal=27,27,27", "ForegroundNormal=239,240,241",
+                "ForegroundLink=" + rgb, "ForegroundVisited=" + rgb, "DecorationFocus=" + rgb,
+                "[Colors:Button]", "BackgroundNormal=41,44,48", "ForegroundNormal=239,240,241",
+                "DecorationFocus=" + rgb,
+                "[Colors:Selection]", "BackgroundNormal=" + rgb, "ForegroundNormal=255,255,255",
+                "[Colors:Tooltip]", "BackgroundNormal=38,38,38", "ForegroundNormal=239,240,241",
+                "[Colors:Header]", "BackgroundNormal=41,44,48", "ForegroundNormal=239,240,241",
+            ]
+        base += ["[General]", "AccentColor=" + rgb, "ColorScheme=BreezeDark"]
+        open(path, "w").write("\n".join(base) + "\n")
         return
-    rgb = ",".join(str(int(hexcolor[i:i + 2], 16)) for i in (0, 2, 4))
+
     lines = open(path).read().splitlines()
     section = ""
     out = []
+    have_accent = False
+    accent_keys = ("DecorationFocus", "DecorationHover", "ForegroundLink", "ForegroundVisited")
     for line in lines:
         stripped = line.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
             section = stripped
-        if stripped.startswith("DecorationFocus=") or stripped.startswith("FocusColor="):
-            out.append(stripped.split("=")[0] + "=" + rgb)
+        if stripped.startswith("AccentColor="):
+            out.append("AccentColor=" + rgb)
+            have_accent = True
             continue
-        if section == "[Colors:Selection]" and stripped.startswith("BackgroundNormal="):
-            out.append("BackgroundNormal=" + rgb)
-            continue
-        if section == "[Colors:Selection]" and stripped.startswith("ForegroundNormal="):
-            out.append("ForegroundNormal=255,255,255")
-            continue
+        if section.startswith("[Colors") and "=" in stripped:
+            key = stripped.split("=", 1)[0]
+            if key in accent_keys:
+                out.append(key + "=" + rgb)
+                continue
+            if section == "[Colors:Selection]" and key == "BackgroundNormal":
+                out.append("BackgroundNormal=" + rgb)
+                continue
+            if section == "[Colors:Selection]" and key == "ForegroundNormal":
+                out.append("ForegroundNormal=255,255,255")
+                continue
         out.append(line)
-    if "[General]" not in out and "AccentColor" not in "\n".join(out):
-        out.append("[General]")
-    if any(l.startswith("AccentColor=") for l in out):
-        out = ["AccentColor=" + rgb if l.startswith("AccentColor=") else l for l in out]
-    else:
-        idx = out.index("[General]") + 1 if "[General]" in out else len(out)
-        out.insert(idx, "AccentColor=" + rgb)
+
+    if not have_accent:
+        if "[General]" in out:
+            out.insert(out.index("[General]") + 1, "AccentColor=" + rgb)
+        else:
+            out += ["[General]", "AccentColor=" + rgb]
+
+    if not any(l.startswith("ColorScheme=") for l in out):
+        out += ["[General]", "ColorScheme=BreezeDark"]
+
     open(path, "w").write("\n".join(out) + "\n")
 
 

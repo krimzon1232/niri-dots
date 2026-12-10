@@ -270,7 +270,7 @@ tooltip label {
     color: #ffffff;
 }
 
-/* монохромные иконки трея — в акцент (как делал KDE-трей) */
+/* монохромные иконки трея — белые */
 #tray {
-    color: @accent;
+    color: #ffffff;
 }
