@@ -21,6 +21,7 @@
         "wireplumber",
         "network",
         "bluetooth",
+        "custom/brightness",
         "cpu",
         "memory",
         "tray",
@@ -141,5 +142,14 @@
         "tooltip": true,
         "on-click": "pavucontrol",
         "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+    },
+    "custom/brightness": {
+        "exec": "/home/krim/.local/bin/brightness-ddc get",
+        "signal": 8,
+        "interval": 60,
+        "format": "  {text}%",
+        "tooltip": false,
+        "on-scroll-up": "/home/krim/.local/bin/brightness-ddc up 3",
+        "on-scroll-down": "/home/krim/.local/bin/brightness-ddc down 3"
     }
 }

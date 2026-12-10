@@ -201,7 +201,9 @@ binds {
     XF86AudioPrev allow-when-locked=true { spawn-sh "playerctl previous"; }
     XF86AudioNext allow-when-locked=true { spawn-sh "playerctl next"; }
 
-    // (No brightness keys here: this desktop has no backlight device.)
+    // Brightness over DDC/CI (monitor has no /sys/class/backlight).
+    XF86MonBrightnessUp   allow-when-locked=true { spawn-sh "~/.local/bin/brightness-ddc up 5"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn-sh "~/.local/bin/brightness-ddc down 5"; }
 
     // Workspace / window navigation.
     Mod+O repeat=false { toggle-overview; }

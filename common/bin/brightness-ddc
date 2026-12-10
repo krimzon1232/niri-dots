@@ -1,0 +1,69 @@
+#!/bin/sh
+# Яркость монитора по DDC/CI — для десктопа, у которого нет /sys/class/backlight.
+#
+#   brightness-ddc            → текущий процент
+#   brightness-ddc up [N]     → +N% (по умолчанию 5)
+#   brightness-ddc down [N]   → -N%
+#   brightness-ddc set N      → выставить N%
+set -u
+
+DISPLAY_ID=${DDC_DISPLAY:-1}
+STEP_DEFAULT=5
+
+read_vcp() {
+    ddcutil --display "$DISPLAY_ID" getvcp 10 --terse 2>/dev/null | awk '{print $4, $5}'
+}
+
+current_raw() {
+    set -- $(read_vcp)
+    printf '%s' "${1:-0}"
+}
+
+max_raw() {
+    set -- $(read_vcp)
+    printf '%s' "${2:-100}"
+}
+
+percent() {
+    set -- $(read_vcp)
+    cur=${1:-0}
+    max=${2:-100}
+    [ "$max" -gt 0 ] || max=100
+    printf '%s' "$((cur * 100 / max))"
+}
+
+set_percent() {
+    want=$1
+    [ "$want" -lt 0 ] && want=0
+    [ "$want" -gt 100 ] && want=100
+    max=$(max_raw)
+    [ "$max" -gt 0 ] || max=100
+    ddcutil --display "$DISPLAY_ID" setvcp 10 "$((want * max / 100))" >/dev/null 2>&1
+    notify-send -a brightness -h int:value:"$want" \
+        -i display-brightness-symbolic "Яркость: ${want}%" 2>/dev/null || true
+    printf '%s\n' "$want"
+}
+
+case "${1:-get}" in
+    get)
+        percent
+        ;;
+    up)
+        step=${2:-$STEP_DEFAULT}
+        cur=$(percent)
+        set_percent $((cur + step)) >/dev/null
+        ;;
+    down)
+        step=${2:-$STEP_DEFAULT}
+        cur=$(percent)
+        set_percent $((cur - step)) >/dev/null
+        ;;
+    set)
+        [ $# -ge 2 ] || { echo "нужно значение" >&2; exit 1; }
+        set_percent "$2" >/dev/null
+        ;;
+    *)
+        echo "usage: brightness-ddc [get|up N|down N|set N]" >&2
+        exit 1
+        ;;
+esac
