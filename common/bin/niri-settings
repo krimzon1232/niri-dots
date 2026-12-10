@@ -138,7 +138,13 @@ def current_accent():
 def _rewrite_kdeglobals(hexcolor):
     """Qt/KDE-приложения (Breeze через plasma-integration) берут цвета отсюда."""
     path = os.path.join(HOME, ".config/kdeglobals")
+    rgb = ",".join(str(int(hexcolor[i:i + 2], 16)) for i in (0, 2, 4))
     if not os.path.exists(path):
+        # нет KDE-конфига (ноутбук без Plasma): минимальный, чтобы Qt-приложения
+        # получили тёмную схему и наш акцент
+        open(path, "w").write(
+            "[General]\nAccentColor=%s\nColorScheme=BreezeDark\n"
+            "[Colors:Selection]\nBackgroundNormal=%s\nForegroundNormal=255,255,255\n" % (rgb, rgb))
         return
     rgb = ",".join(str(int(hexcolor[i:i + 2], 16)) for i in (0, 2, 4))
     lines = open(path).read().splitlines()
