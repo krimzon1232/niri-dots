@@ -1,30 +1,29 @@
 #!/bin/sh
 # Яркость монитора по DDC/CI — для десктопа, у которого нет /sys/class/backlight.
 #
+# DDC/CI-вызов медленный (~0.5 с), поэтому скролл не применяется сразу:
+# шаги копятся в состоянии, а на монитор значение уходит после 1.5 с тишины.
+#
 #   brightness-ddc            → текущий процент
-#   brightness-ddc up [N]     → +N% (по умолчанию 5)
+#   brightness-ddc up [N]     → +N% (по умолчанию 5), с дебаунсом
 #   brightness-ddc down [N]   → -N%
-#   brightness-ddc set N      → выставить N%
+#   brightness-ddc set N      → выставить N%, с дебаунсом
+#   brightness-ddc apply N    → сразу (без дебаунса)
 set -u
 
 DISPLAY_ID=${DDC_DISPLAY:-1}
 STEP_DEFAULT=5
+DELAY=1.5
+RUNDIR=${XDG_RUNTIME_DIR:-/tmp}
+STATE="$RUNDIR/brightness-ddc.state"
+LOCK="$RUNDIR/brightness-ddc.lock"
+
 
 read_vcp() {
     ddcutil --display "$DISPLAY_ID" getvcp 10 --terse 2>/dev/null | awk '{print $4, $5}'
 }
 
-current_raw() {
-    set -- $(read_vcp)
-    printf '%s' "${1:-0}"
-}
-
-max_raw() {
-    set -- $(read_vcp)
-    printf '%s' "${2:-100}"
-}
-
-percent() {
+monitor_percent() {
     set -- $(read_vcp)
     cur=${1:-0}
     max=${2:-100}
@@ -32,38 +31,82 @@ percent() {
     printf '%s' "$((cur * 100 / max))"
 }
 
-set_percent() {
+apply_percent() {
     want=$1
     [ "$want" -lt 0 ] && want=0
     [ "$want" -gt 100 ] && want=100
-    max=$(max_raw)
+    set -- $(read_vcp)
+    max=${2:-100}
     [ "$max" -gt 0 ] || max=100
     ddcutil --display "$DISPLAY_ID" setvcp 10 "$((want * max / 100))" >/dev/null 2>&1
-    notify-send -a brightness -h int:value:"$want" \
-        -i display-brightness-symbolic "Яркость: ${want}%" 2>/dev/null || true
-    printf '%s\n' "$want"
+    pkill -RTMIN+8 -x waybar 2>/dev/null || true   # мгновенно обновить бар
+}
+
+# текущее «желаемое» значение: свежее состояние, иначе читаем монитор
+desired_percent() {
+    if [ -f "$STATE" ]; then
+        age=$(( $(date +%s) - $(stat -c %Y "$STATE" 2>/dev/null || echo 0) ))
+        if [ "$age" -lt 30 ]; then
+            cat "$STATE"
+            return
+        fi
+    fi
+    monitor_percent
+}
+
+# фоновый воркер: ждёт, пока значение перестанет меняться 1.5 с, и применяет
+schedule_apply() {
+    if [ -f "$LOCK" ] && kill -0 "$(cat "$LOCK" 2>/dev/null)" 2>/dev/null; then
+        return 0
+    fi
+    (
+        echo $$ > "$LOCK"
+        prev=""
+        while :; do
+            cur=$(cat "$STATE" 2>/dev/null || echo "")
+            [ -n "$cur" ] || break
+            [ "$cur" = "$prev" ] && break
+            prev="$cur"
+            sleep "$DELAY"
+        done
+        [ -n "$prev" ] && apply_percent "$prev"
+        rm -f "$LOCK"
+    ) >/dev/null 2>&1 &
 }
 
 case "${1:-get}" in
     get)
-        percent
+        monitor_percent
         ;;
     up)
         step=${2:-$STEP_DEFAULT}
-        cur=$(percent)
-        set_percent $((cur + step)) >/dev/null
+        cur=$(desired_percent)
+        target=$((cur + step))
+        [ "$target" -gt 100 ] && target=100
+        printf '%s' "$target" > "$STATE"
+        schedule_apply
         ;;
     down)
         step=${2:-$STEP_DEFAULT}
-        cur=$(percent)
-        set_percent $((cur - step)) >/dev/null
+        cur=$(desired_percent)
+        target=$((cur - step))
+        [ "$target" -lt 0 ] && target=0
+        printf '%s' "$target" > "$STATE"
+        schedule_apply
         ;;
     set)
         [ $# -ge 2 ] || { echo "нужно значение" >&2; exit 1; }
-        set_percent "$2" >/dev/null
+        printf '%s' "$2" > "$STATE"
+        schedule_apply
+        ;;
+    apply)
+        [ $# -ge 2 ] || { echo "нужно значение" >&2; exit 1; }
+        printf '%s' "$2" > "$STATE"
+        apply_percent "$2"
+        rm -f "$LOCK"
         ;;
     *)
-        echo "usage: brightness-ddc [get|up N|down N|set N]" >&2
+        echo "usage: brightness-ddc [get|up N|down N|set N|apply N]" >&2
         exit 1
         ;;
 esac
