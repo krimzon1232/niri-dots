@@ -240,6 +240,20 @@ def _rewrite_kdeglobals(hexcolor):
         cleaned += ["[General]", "ColorScheme=BreezeDark"]
     out = cleaned
 
+    # стиль виджетов — Breeze: Kvantum/qt6gtk2 могут быть не установлены и
+    # тогда Qt падает в плоский Fusion
+    cleaned_style, seen_style = [], False
+    for line in out:
+        if line.strip().startswith("widgetStyle="):
+            if not seen_style:
+                cleaned_style.append("widgetStyle=Breeze")
+                seen_style = True
+            continue
+        cleaned_style.append(line)
+    if not seen_style:
+        cleaned_style += ["[KDE]", "widgetStyle=Breeze"]
+    out = cleaned_style
+
     open(path, "w").write("\n".join(out) + "\n")
 
 
@@ -1302,6 +1316,219 @@ def section_layout():
                                            'center-focused-column "%s"' % value, t, count=1))
 
 
+# ─────────────────────────────── положение ──────────────────────────────────
+
+def bar_config():
+    try:
+        return json.load(open(WAYBAR_CFG))
+    except (OSError, ValueError):
+        return {}
+
+
+def bar_option(key, default=None):
+    return bar_config().get(key, default)
+
+
+def set_bar_options(**options):
+    config = bar_config()
+    config.update({key.replace("_", "-"): value for key, value in options.items()})
+    json.dump(config, open(WAYBAR_CFG, "w"), indent=4, ensure_ascii=False)
+    open(WAYBAR_CFG, "a").write("\n")
+    subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
+
+
+def mako_value(key, default=""):
+    try:
+        for line in open(MAKO_CFG):
+            if line.strip().startswith(key + "="):
+                return line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return default
+
+
+def set_mako_value(key, value):
+    try:
+        lines = open(MAKO_CFG).read().splitlines()
+    except OSError:
+        return
+    out, replaced = [], False
+    for line in lines:
+        if line.strip().startswith(key + "="):
+            if not replaced:
+                out.append("%s=%s" % (key, value))
+                replaced = True
+            continue
+        out.append(line)
+    if not replaced:
+        out.append("%s=%s" % (key, value))
+    open(MAKO_CFG, "w").write("\n".join(out) + "\n")
+    subprocess.run(["systemctl", "--user", "restart", "mako"], check=False,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+OSD_CFG = os.path.join(HOME, ".config/layout-osd/config")
+
+
+def osd_config():
+    values = {"anchor": "bottom-center", "margin": "24", "timeout": "900", "font-size": "18"}
+    try:
+        for line in open(OSD_CFG):
+            line = line.strip()
+            if "=" in line and not line.startswith("#"):
+                key, _, value = line.partition("=")
+                values[key.strip()] = value.strip()
+    except OSError:
+        pass
+    return values
+
+
+def set_osd_values(**kwargs):
+    values = osd_config()
+    values.update({key.replace("_", "-"): str(value) for key, value in kwargs.items()})
+    os.makedirs(os.path.dirname(OSD_CFG), exist_ok=True)
+    with open(OSD_CFG, "w") as handle:
+        for key, value in values.items():
+            handle.write("%s=%s\n" % (key, value))
+
+
+def fuzzel_value(key, default=""):
+    try:
+        for line in open(FUZZEL_INI):
+            if line.strip().startswith(key + "="):
+                return line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return default
+
+
+def set_fuzzel_value(key, value):
+    try:
+        lines = open(FUZZEL_INI).read().splitlines()
+    except OSError:
+        return
+    out, replaced, in_main = [], False, False
+    for line in lines:
+        if line.strip() == "[main]":
+            in_main = True
+            out.append(line)
+            continue
+        if line.strip().startswith("[") and line.strip() != "[main]":
+            if in_main and not replaced:
+                out.append("%s=%s" % (key, value))
+                replaced = True
+            in_main = False
+        if line.strip().startswith(key + "="):
+            if not replaced:
+                out.append("%s=%s" % (key, value))
+                replaced = True
+            continue
+        out.append(line)
+    if not replaced:
+        out.insert(1, "%s=%s" % (key, value))
+    open(FUZZEL_INI, "w").write("\n".join(out) + "\n")
+
+
+def section_layout_osd():
+    while True:
+        cfg = osd_config()
+        choice = pick("инфо о раскладке", [
+            "Якорь: %s" % cfg.get("anchor"),
+            "Отступ: %s px" % cfg.get("margin"),
+            "Время показа: %s мс" % cfg.get("timeout"),
+            "Размер шрифта: %s px" % cfg.get("font-size"),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Якорь"):
+            value = pick("якорь", ["bottom-center", "bottom-left", "bottom-right",
+                                   "top-left", "top-center", "top-right", "center"])
+            if value:
+                set_osd_values(anchor=value)
+        elif choice.startswith("Отступ"):
+            value = pick("отступ", ["%d px" % v for v in range(0, 129, 8)])
+            if value:
+                set_osd_values(margin=value.split()[0])
+        elif choice.startswith("Время"):
+            value = pick("время показа", ["%d мс" % v for v in (500, 700, 900, 1200, 1500, 2000)])
+            if value:
+                set_osd_values(timeout=value.split()[0])
+        elif choice.startswith("Размер"):
+            value = pick("шрифт", ["%d px" % v for v in (14, 16, 18, 20, 24, 28)])
+            if value:
+                set_osd_values(**{"font-size": value.split()[0]})
+
+
+def section_position():
+    while True:
+        position = bar_option("position", "top")
+        margin = bar_option("margin-top" if position == "top" else "margin-bottom", 6)
+        side = bar_option("margin-left", 10)
+        anchor = mako_value("anchor", "top-right")
+        notif_margin = mako_value("margin", "10")
+        notif_width = mako_value("width", "360")
+        notif_timeout = mako_value("default-timeout", "0")
+        choice = pick("положение", [
+            "Панель: %s" % ("сверху" if position == "top" else "снизу"),
+            "Отступ панели: %s px" % margin,
+            "Отступы по краям: %s px" % side,
+            "Уведомления: якорь %s" % anchor,
+            "Уведомления: отступ %s px" % notif_margin,
+            "Уведомления: ширина %s px" % notif_width,
+            "Уведомления: показывать %s с" % ("постоянно" if str(notif_timeout) == "0" else notif_timeout),
+            "Инфо о раскладке: якорь %s" % osd_config().get("anchor"),
+            "Инфо о раскладке: отступ %s px" % osd_config().get("margin"),
+            "Инфо о раскладке: время %s мс" % osd_config().get("timeout"),
+            "Меню (fuzzel): якорь %s" % fuzzel_value("anchor", "center"),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Панель"):
+            value = pick("панель", ["сверху", "снизу"])
+            if value:
+                new = "top" if value == "сверху" else "bottom"
+                set_bar_options(position=new, layer="top")
+        elif choice.startswith("Отступ панели"):
+            value = pick("отступ панели", ["%d px" % v for v in range(0, 25, 2)])
+            if value:
+                px = int(value.split()[0])
+                set_bar_options(margin_top=px, margin_bottom=px)
+        elif choice.startswith("Отступы по краям"):
+            value = pick("отступы по краям", ["%d px" % v for v in range(0, 49, 4)])
+            if value:
+                px = int(value.split()[0])
+                set_bar_options(margin_left=px, margin_right=px)
+        elif choice.startswith("Уведомления: якорь"):
+            value = pick("якорь уведомлений", [
+                "top-right", "top-left", "top-center",
+                "bottom-right", "bottom-left", "bottom-center", "center-right",
+            ])
+            if value:
+                set_mako_value("anchor", value)
+        elif choice.startswith("Уведомления: отступ"):
+            value = pick("отступ уведомлений", ["%d px" % v for v in range(0, 41, 4)])
+            if value:
+                set_mako_value("margin", value.split()[0])
+        elif choice.startswith("Уведомления: ширина"):
+            value = pick("ширина уведомлений", ["%d px" % v for v in (260, 300, 340, 360, 400, 440, 500)])
+            if value:
+                set_mako_value("width", value.split()[0])
+        elif choice.startswith("Инфо о раскладке"):
+            section_layout_osd()
+        elif choice.startswith("Меню (fuzzel)"):
+            value = pick("якорь меню", ["center", "top-left", "top-center", "top-right",
+                                        "bottom-left", "bottom-center", "bottom-right"])
+            if value:
+                set_fuzzel_value("anchor", value)
+        elif choice.startswith("Уведомления: показывать"):
+            value = pick("время показа", ["постоянно", "3 с", "5 с", "8 с", "12 с"])
+            if value:
+                ms = 0 if value.startswith("постоянно") else int(value.split()[0]) * 1000
+                set_mako_value("default-timeout", str(ms))
+
+
 def section_screen():
     while True:
         name, geometry, scale, modes, current_rate = primary_output()
@@ -1565,6 +1792,7 @@ def main():
             ICONS["wallpaper"] + "  Обои",
             ICONS["keys"] + "  Клавиши",
             ICONS["input"] + "  Ввод",
+            ICONS["layout"] + "  Положение",
             ICONS["system"] + "  Система",
             "Закрыть",
         ])
@@ -1582,6 +1810,8 @@ def main():
             section_keys()
         elif "Ввод" in choice:
             section_input()
+        elif "Положение" in choice:
+            section_position()
         elif "Система" in choice:
             section_system()
 

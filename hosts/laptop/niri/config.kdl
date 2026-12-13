@@ -34,7 +34,7 @@ input {
 // Редактор по умолчанию для правок конфигов.
 environment {
     EDITOR "micro"
-    QT_QPA_PLATFORMTHEME "qt6ct"
+    QT_QPA_PLATFORMTHEME "kde"
 }
 
 // ─── Outputs ─────────────────────────────────────────────────────────────────
@@ -93,6 +93,7 @@ layout {
 
 // ─── Autostart ───────────────────────────────────────────────────────────────
 // Wallpaper first, then the bar (the bar reserves its own space via layer-shell).
+spawn-at-startup "/home/krim/.local/bin/layout-osd.py"
 spawn-at-startup "swaybg" "-i" "__HOME__/.local/share/wallpapers/Gently-Nebula-No-Logo.jpg"
 spawn-at-startup "waybar"
 
