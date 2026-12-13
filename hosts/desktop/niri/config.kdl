@@ -96,7 +96,7 @@ layout {
 // ─── Autostart ───────────────────────────────────────────────────────────────
 // Wallpaper first (Wallpaper Engine or static, see ~/.config/wallpaper/current),
 // then the bar (the bar reserves its own space via layer-shell).
-spawn-at-startup "/home/krim/.local/bin/layout-osd.py"
+spawn-at-startup "/home/krim/.local/bin/layout-osd-run.sh"
 spawn-at-startup "__HOME__/.local/bin/wallpaper-start.sh"
 spawn-at-startup "waybar"
 
