@@ -109,6 +109,11 @@ class Osd:
         self.window.show_all()
         self.window.hide()
 
+    def rebuild(self):
+        """Пересобрать окно после смены конфига (якорь/отступ/шрифт)."""
+        self.window.destroy()
+        self.__init__(config())
+
     def show(self, text):
         self.label.set_text(text)
         self.window.show_all()
@@ -136,9 +141,16 @@ def main():
 
     cfg = config()
     osd = Osd(cfg)
-    state = {"last": current_layout()}
+    state = {"last": current_layout(), "mtime": os.path.getmtime(CONFIG) if os.path.exists(CONFIG) else 0}
 
     def poll():
+        try:
+            mtime = os.path.getmtime(CONFIG)
+        except OSError:
+            mtime = 0
+        if mtime != state["mtime"]:
+            state["mtime"] = mtime
+            osd.rebuild()
         text = current_layout()
         if text and text != state["last"]:
             state["last"] = text
