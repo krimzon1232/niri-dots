@@ -299,6 +299,15 @@ if [ "$HOST" = laptop ]; then
     run systemctl --user enable --now power-profile-auto.service
 fi
 
+# Telegram: задержка автозапуска, чтобы он успел прочитать акцент (особенно
+# если акцент берётся из обоев и пересчитывается после их запуска)
+if [ -f "$HOME/.config/autostart/org.telegram.desktop.desktop" ]; then
+    step "Telegram: задержка автозапуска (3 с)"
+    install_rendered "$REPO_DIR/common/systemd/user/telegram-delay.conf" \
+        "$HOME/.config/systemd/user/app-org.telegram.desktop@autostart.service.d/delay.conf"
+    run systemctl --user daemon-reload
+fi
+
 # дубликат bluetooth в трее: модуль waybar уже есть
 if command -v blueman-applet >/dev/null 2>&1; then
     step "bluetooth: убрать иконку blueman из трея"
