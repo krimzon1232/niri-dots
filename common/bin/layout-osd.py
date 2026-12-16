@@ -19,6 +19,7 @@ gi.require_version("GtkLayerShell", "0.1")
 from gi.repository import GLib, Gtk, GtkLayerShell  # noqa: E402
 
 CONFIG = os.path.expanduser("~/.config/layout-osd/config")
+WAYBAR_CSS = os.path.expanduser("~/.config/waybar/style.css")
 DEFAULTS = {"anchor": "bottom-center", "margin": "24", "timeout": "900", "font-size": "18"}
 
 EDGES = {
@@ -43,6 +44,20 @@ def config():
     except OSError:
         pass
     return values
+
+
+def accent_rgb():
+    """Акцент берём из того же места, что и бар (@define-color accent)."""
+    try:
+        import re
+        text = open(WAYBAR_CSS).read()
+        match = re.search(r"@define-color accent #([0-9a-fA-F]{6})", text)
+        if match:
+            value = match.group(1)
+            return tuple(int(value[i:i + 2], 16) for i in (0, 2, 4))
+    except OSError:
+        pass
+    return (143, 54, 201)
 
 
 def current_layout():
@@ -73,18 +88,19 @@ class Osd:
             self.window.set_visual(visual)
 
         font = int(cfg.get("font-size", "18"))
-        css = b"""
+        r, g, b = accent_rgb()
+        css = ("""
         window { background: transparent; }
         #osd {
             background-color: rgba(24, 20, 31, 0.90);
-            border: 1px solid rgba(143, 54, 201, 0.70);
+            border: 1px solid rgba(%d, %d, %d, 0.70);
             border-radius: 14px;
             padding: 6px 22px;
             color: #ffffff;
             font-size: %dpx;
             font-weight: 600;
         }
-        """ % font
+        """ % (r, g, b, font)).encode()
         provider = Gtk.CssProvider()
         provider.load_from_data(css)
         Gtk.StyleContext.add_provider_for_screen(
@@ -141,15 +157,24 @@ def main():
 
     cfg = config()
     osd = Osd(cfg)
-    state = {"last": current_layout(), "mtime": os.path.getmtime(CONFIG) if os.path.exists(CONFIG) else 0}
+    state = {
+        "last": current_layout(),
+        "mtime": os.path.getmtime(CONFIG) if os.path.exists(CONFIG) else 0,
+        "css_mtime": os.path.getmtime(WAYBAR_CSS) if os.path.exists(WAYBAR_CSS) else 0,
+    }
 
     def poll():
         try:
             mtime = os.path.getmtime(CONFIG)
         except OSError:
             mtime = 0
-        if mtime != state["mtime"]:
+        try:
+            css_mtime = os.path.getmtime(WAYBAR_CSS)
+        except OSError:
+            css_mtime = 0
+        if mtime != state["mtime"] or css_mtime != state["css_mtime"]:
             state["mtime"] = mtime
+            state["css_mtime"] = css_mtime
             osd.rebuild()
         text = current_layout()
         if text and text != state["last"]:
