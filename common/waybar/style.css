@@ -277,9 +277,12 @@ tooltip label {
 
 /* всплывающие окна waybar (меню трея): без фона окна —
    иначе вокруг скруглённого меню видна квадратная чёрная рамка */
-window, window.popup, window.background {
+window, window.popup, window.background,
+popover, popover.background, popover > contents, .popover, .popover.background {
     background-color: transparent;
+    background-image: none;
     box-shadow: none;
+    border: none;
 }
 
 /* контекстное меню трея — в акцент */
