@@ -288,20 +288,15 @@ popover, popover.background, popover > contents, .popover, .popover.background {
     padding: 0;
 }
 
-/* контекстное меню трея — в акцент */
+/* контекстное меню трея — в акцент.
+   Геометрию (скругление/тень) оставляем GTK: свои radius/border давали
+   квадратную «рамку» вокруг popup-окна. */
 menu, .menu {
-    box-shadow: none;
-    margin: 0;
     background-color: rgba(24, 20, 31, 0.96);
-    border: 1px solid alpha(@accent, 0.55);
-    border-radius: 12px;
-    padding: 4px;
     color: #ffffff;
 }
 
 menu menuitem {
-    border-radius: 8px;
-    padding: 4px 10px;
     color: #ffffff;
 }
 
@@ -317,6 +312,4 @@ menu menuitem:disabled {
 
 menu separator {
     background-color: alpha(@accent, 0.25);
-    min-height: 1px;
-    margin: 4px 6px;
 }
