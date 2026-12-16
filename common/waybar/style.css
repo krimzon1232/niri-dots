@@ -283,6 +283,9 @@ popover, popover.background, popover > contents, .popover, .popover.background {
     background-image: none;
     box-shadow: none;
     border: none;
+    outline: none;
+    margin: 0;
+    padding: 0;
 }
 
 /* контекстное меню трея — в акцент */
