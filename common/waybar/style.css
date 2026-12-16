@@ -274,3 +274,34 @@ tooltip label {
 #tray {
     color: #ffffff;
 }
+
+/* контекстное меню трея — в акцент */
+menu, .menu {
+    background-color: rgba(24, 20, 31, 0.96);
+    border: 1px solid alpha(@accent, 0.55);
+    border-radius: 12px;
+    padding: 4px;
+    color: #ffffff;
+}
+
+menu menuitem {
+    border-radius: 8px;
+    padding: 4px 10px;
+    color: #ffffff;
+}
+
+menu menuitem:hover,
+menu menuitem:selected {
+    background-color: alpha(@accent, 0.45);
+    color: #ffffff;
+}
+
+menu menuitem:disabled {
+    color: #6c7086;
+}
+
+menu separator {
+    background-color: alpha(@accent, 0.25);
+    min-height: 1px;
+    margin: 4px 6px;
+}
