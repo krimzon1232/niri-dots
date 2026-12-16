@@ -7,7 +7,7 @@
 @define-color accent #8f36c9;
 
 * {
-    font-family: "GeistMono Nerd Font Propo", "Geist", "JetBrainsMono Nerd Font", sans-serif;
+    font-family: "GeistMono Nerd Font Propo", "Noto Sans Mono CJK JP", "Noto Sans Mono CJK KR", "Noto Sans Mono CJK SC", "Noto Sans Mono CJK TC", "Noto Sans Mono CJK HK", "Geist", "JetBrainsMono Nerd Font", "Noto Sans", sans-serif;
     font-size: 13px;
     font-weight: 500;
     min-height: 0;
