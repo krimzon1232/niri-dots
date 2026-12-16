@@ -275,6 +275,12 @@ tooltip label {
     color: #ffffff;
 }
 
+/* всплывающие окна waybar (меню трея): без фона окна —
+   иначе вокруг скруглённого меню видна квадратная чёрная рамка */
+window {
+    background-color: transparent;
+}
+
 /* контекстное меню трея — в акцент */
 menu, .menu {
     background-color: rgba(24, 20, 31, 0.96);
