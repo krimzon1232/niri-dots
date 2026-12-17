@@ -10,6 +10,7 @@
     tray-menu.py --items    показать список айтемов (отладка)
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -65,6 +66,7 @@ def tray_items():
         title = _prop(data, "Title") or _prop(data, "Id") or spec
         items.append({
             "spec": spec, "bus": bus, "path": path,
+            "id": str(_prop(data, "Id")),
             "title": str(title).strip(),
             "icon": str(_prop(data, "IconName")),
             "menu": str(_prop(data, "Menu") or ""),
@@ -134,10 +136,22 @@ def click(item, item_id):
 
 def main():
     items = tray_items()
+    if "--items-json" in sys.argv:
+        print(json.dumps(items, ensure_ascii=False))
+        return
     if "--items" in sys.argv:
         for item in items:
             print(item["title"], "|", item["icon"], "|", item["menu"])
         return
+    hidden = set()
+    try:
+        states = json.load(open(os.path.join(os.path.expanduser("~"), ".config/niri-settings/tray-icons.json")))
+        hidden = {key for key, mode in states.items() if mode == "скрыто"}
+    except (OSError, ValueError):
+        pass
+    if hidden:
+        items = [i for i in items
+                 if i.get("id") not in hidden and i.get("title") not in hidden]
     if not items:
         pick("трей", ["В трее нет иконок"])
         return

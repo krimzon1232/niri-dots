@@ -1243,6 +1243,78 @@ def set_tray_mode(mode):
     subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
 
 
+TRAY_STATES = os.path.join(HOME, ".config/niri-settings/tray-icons.json")
+TRAY_MODES = ("всегда", "в меню", "скрыто")
+
+
+def tray_icon_states():
+    try:
+        return json.load(open(TRAY_STATES))
+    except (OSError, ValueError):
+        return {}
+
+
+def tray_icon_items():
+    try:
+        result = subprocess.run(
+            ["python3", os.path.join(HOME, ".local/bin/tray-menu.py"), "--items-json"],
+            capture_output=True, text=True, timeout=10)
+        return json.loads(result.stdout or "[]")
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return []
+
+
+def set_tray_icon_mode(key, mode):
+    states = tray_icon_states()
+    if mode == "всегда":
+        states.pop(key, None)
+    else:
+        states[key] = mode
+    os.makedirs(os.path.dirname(TRAY_STATES), exist_ok=True)
+    with open(TRAY_STATES, "w") as handle:
+        json.dump(states, handle, ensure_ascii=False, indent=2)
+
+    config = bar_config()
+    tray = config.setdefault("tray", {})
+    tray["ignore-list"] = sorted(states.keys())
+    json.dump(config, open(WAYBAR_CFG, "w"), indent=4, ensure_ascii=False)
+    open(WAYBAR_CFG, "a").write("\n")
+    subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
+
+
+def section_tray_icons():
+    while True:
+        items = tray_icon_items()
+        states = tray_icon_states()
+        if not items:
+            pick("иконки трея", ["В трее сейчас нет иконок"])
+        menu = []
+        keys = []
+        for item in items:
+            key = item.get("id") or item.get("title") or ""
+            mode = states.get(key, "всегда")
+            label = "%s — %s" % (item.get("title") or key, mode)
+            icon = item.get("icon") or ""
+            menu.append((label, icon) if icon else label)
+            keys.append(key)
+        menu.append(BACK)
+        choice = pick("иконки трея", menu)
+        if choice is None or choice == BACK:
+            return
+        index = next((i for i, key in enumerate(keys)
+                      if (items[i].get("title") or key) == choice.rsplit(" — ", 1)[0]), None)
+        if index is None:
+            continue
+        key = keys[index]
+        mode = pick("режим «%s»" % (items[index].get("title") or key), [
+            "всегда — в баре и в меню",
+            "в меню — только в fuzzel-меню трея",
+            "скрыто — нигде",
+        ])
+        if mode:
+            set_tray_icon_mode(key, mode.split(" — ")[0])
+
+
 def section_module_order():
     while True:
         config = bar_config()
@@ -1284,6 +1356,7 @@ def section_topbar(state):
             "Порядок элементов",
             "Элементы: %d включено" % total,
             "Трей: %s" % tray_mode(),
+            "Иконки трея: настроить",
             "Меню трея (fuzzel)",
             "Высота: %d px" % state["height"],
             "Отступы по краям: %d/%d px" % (vertical, horizontal),
@@ -1294,7 +1367,9 @@ def section_topbar(state):
         ])
         if choice is None or choice == BACK:
             return
-        if choice == "Порядок элементов":
+        if choice == "Иконки трея: настроить":
+            section_tray_icons()
+        elif choice == "Порядок элементов":
             section_module_order()
         elif choice.startswith("Трей"):
             value = pick("режим трея", [
