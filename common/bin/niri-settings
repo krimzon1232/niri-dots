@@ -1002,6 +1002,31 @@ def apply_wallpaper(kind, value):
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+THUMB_DIR = os.path.join(HOME, ".cache/niri-dots/thumbs")
+
+
+def thumbnail(path):
+    """Квадратная PNG-превьюшка для строки fuzzel (dmenu icon)."""
+    try:
+        stamp = os.path.getmtime(path)
+    except OSError:
+        return None
+    import hashlib
+    key = hashlib.md5(("%s:%s" % (path, stamp)).encode()).hexdigest()
+    out = os.path.join(THUMB_DIR, key + ".png")
+    if os.path.exists(out):
+        return out
+    os.makedirs(THUMB_DIR, exist_ok=True)
+    try:
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", path, "-frames:v", "1",
+                        "-vf", "scale=96:96:force_original_aspect_ratio=decrease,"
+                               "pad=96:96:(ow-iw)/2:(oh-ih)/2:color=0x1e1e2e",
+                        out], capture_output=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out if os.path.exists(out) else None
+
+
 def image_candidates():
     roots = [os.path.join(HOME, "Pictures"), os.path.join(HOME, "Downloads"),
              os.path.join(HOME, ".local/share/wallpapers")]
@@ -1012,9 +1037,13 @@ def image_candidates():
             if depth > 2:
                 continue
             for name in files:
+                path = os.path.join(base, name)
+                # шоты/кэши не обои — не засоряем список
+                if "/Screenshots/" in path or "/__pycache__/" in path:
+                    continue
                 if name.lower().endswith((".jpg", ".jpeg", ".png", ".webp")
                                          + VIDEO_EXTS):
-                    found.append(os.path.join(base, name))
+                    found.append(path)
     return sorted(found)
 
 
@@ -1588,7 +1617,11 @@ def section_wallpaper():
                 pick("нет картинок", ["В Pictures/Downloads/Wallpapers ничего не нашлось"])
                 continue
             labels = {os.path.relpath(f, HOME): f for f in files}
-            value = pick("обои из папок", list(labels))
+            items = []
+            for label, path in labels.items():
+                thumb = thumbnail(path)
+                items.append((label, thumb) if thumb else label)
+            value = pick("обои из папок", items)
             if value:
                 apply_wallpaper(wallpaper_kind(labels[value]), labels[value])
 
@@ -1745,6 +1778,18 @@ def power_profiles():
 
 
 def main():
+    if "--wallpapers-menu" in sys.argv:
+        files = image_candidates()
+        labels = {os.path.relpath(f, HOME): f for f in files}
+        items = []
+        for label, path in labels.items():
+            thumb = thumbnail(path)
+            items.append((label, thumb) if thumb else label)
+        value = pick("обои из папок", items)
+        if value:
+            apply_wallpaper(wallpaper_kind(labels[value]), labels[value])
+            print("выбрано:", labels[value])
+        return
     if "--wallpaper-accent" in sys.argv:
         if current_accent() == "обои":
             set_accent("обои")
