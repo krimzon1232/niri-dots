@@ -106,8 +106,8 @@ spawn-at-startup "waybar"
 // No auto-lock on idle: this desktop stays awake. Only lock on explicit
 // logind lock requests and before sleep.
 spawn-at-startup "swayidle" "-w" \
-    "lock" "swaylock -f -c 1e1e2e" \
-    "before-sleep" "swaylock -f -c 1e1e2e"
+    "lock" "~/.local/bin/lock-screen.sh" \
+    "before-sleep" "~/.local/bin/lock-screen.sh"
 
 // Polkit agent for GUI privilege prompts (pkexec, package installs, …).
 spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
@@ -179,7 +179,7 @@ binds {
     Mod+Period hotkey-overlay-title="Эмодзи → буфер" { spawn-sh "~/.local/bin/emoji-pick.sh"; }
     Mod+Shift+G hotkey-overlay-title="Пипетка: цвет экрана → буфер" { spawn-sh "~/.local/bin/color-pick.sh"; }
     Mod+Shift+W hotkey-overlay-title="Обои: галерея Wallpaper Engine" { spawn-sh "python3 ~/.local/bin/wallpaper-gallery.py"; }
-    Super+Alt+L hotkey-overlay-title="Lock screen" { spawn "swaylock" "-f" "-c" "1e1e2e"; }
+    Super+Alt+L hotkey-overlay-title="Lock screen" { spawn-sh "~/.local/bin/lock-screen.sh"; }
     Super+Ctrl+B hotkey-overlay-title="Browser" {spawn "firefox";}
 
     // Clipboard history (requires wl-clipboard + cliphist).
