@@ -5,14 +5,19 @@
 set -u
 
 chosen=$(
-    printf '%s\n' Lock Logout Suspend Reboot Shutdown \
-        | fuzzel --dmenu --lines 5 --width 20 --prompt 'power > '
+    printf '%s\n' \
+        $'\uf023  Lock' \
+        $'\uf08b  Logout' \
+        $'\uf186  Suspend' \
+        $'\uf01e  Reboot' \
+        $'\uf011  Shutdown' \
+        | fuzzel --dmenu --lines 5 --width 22 --prompt 'power > '
 ) || exit 0
 
 case "$chosen" in
-    Lock)     swaylock -f -c 1e1e2e ;;
-    Logout)   niri msg action quit --skip-confirmation ;;
-    Suspend)  systemctl suspend ;;
-    Reboot)   systemctl reboot ;;
-    Shutdown) systemctl poweroff ;;
+    *Lock*)     ~/.local/bin/lock-screen.sh ;;
+    *Logout*)   niri msg action quit --skip-confirmation ;;
+    *Suspend*)  systemctl suspend ;;
+    *Reboot*)   systemctl reboot ;;
+    *Shutdown*) systemctl poweroff ;;
 esac

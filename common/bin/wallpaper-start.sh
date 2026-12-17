@@ -25,6 +25,19 @@ if [ ! -d "$WS" ]; then
         fi
     done
 fi
+# общие настройки WE (редактируются из меню настроек)
+WE_CONF="$HOME/.config/wallpaper/we.conf"
+WE_FPS=30; WE_SILENT=1; WE_SCALING=fill
+if [ -f "$WE_CONF" ]; then
+    while IFS='=' read -r _k _v; do
+        case "$_k" in
+            fps) WE_FPS=$_v ;;
+            silent) WE_SILENT=$_v ;;
+            scaling) WE_SCALING=$_v ;;
+        esac
+    done < "$WE_CONF"
+fi
+
 ASSETS="$(dirname "$(dirname "$(dirname "$WS")")")/common/wallpaper_engine/assets"
 DEFAULT_STATIC="$HOME/.local/share/wallpapers/Ant-Dark-wallpapers/Ant-Dark.jpg"
 WE_BIN=$(command -v linux-wallpaperengine 2>/dev/null || true)
@@ -72,7 +85,8 @@ case "$kind" in
             # Renderer or item missing: fall back to a static wallpaper, not a black screen.
             exec swaybg -i "$DEFAULT_STATIC"
         fi
-        set -- --assets-dir "$ASSETS" --fps 30 --silent --scaling fill --layer background
+        set -- --assets-dir "$ASSETS" --fps "$WE_FPS" --scaling "$WE_SCALING" --layer background
+        [ "$WE_SILENT" = "1" ] && set -- "$@" --silent
         if [ -n "$outs" ]; then
             for o in $outs; do
                 set -- "$@" --screen-root "$o" --bg "$value"

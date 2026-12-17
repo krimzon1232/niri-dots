@@ -1458,6 +1458,121 @@ def set_fuzzel_value(key, value):
     open(FUZZEL_INI, "w").write("\n".join(out) + "\n")
 
 
+
+# ─────────────────────── Wallpaper Engine: меню и настройки ─────────────────
+
+WE_CONF = os.path.join(HOME, ".config/wallpaper/we.conf")
+WE_DIRS = ("/disk1/Steam/steamapps/workshop/content/431960",
+           os.path.join(HOME, ".local/share/Steam/steamapps/workshop/content/431960"),
+           os.path.join(HOME, ".steam/steam/steamapps/workshop/content/431960"))
+
+
+def we_root():
+    for path in WE_DIRS:
+        if os.path.isdir(path):
+            return path
+    return None
+
+
+def we_conf():
+    values = {"fps": "30", "silent": "1", "scaling": "fill"}
+    try:
+        for line in open(WE_CONF):
+            line = line.strip()
+            if "=" in line and not line.startswith("#"):
+                key, _, value = line.partition("=")
+                values[key.strip()] = value.strip()
+    except OSError:
+        pass
+    return values
+
+
+def set_we_conf(**kwargs):
+    values = we_conf()
+    values.update({key.replace("_", "-"): str(value) for key, value in kwargs.items()})
+    os.makedirs(os.path.dirname(WE_CONF), exist_ok=True)
+    with open(WE_CONF, "w") as handle:
+        for key, value in values.items():
+            handle.write("%s=%s\n" % (key, value))
+    # если сейчас как раз WE — перезапустить, чтобы применилось
+    try:
+        if open(WP_CFG).readline().startswith("WE|"):
+            subprocess.Popen([START_WP], start_new_session=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
+
+
+def we_items():
+    root = we_root()
+    if not root:
+        return []
+    items = []
+    for entry in sorted(os.listdir(root)):
+        folder = os.path.join(root, entry)
+        project = os.path.join(folder, "project.json")
+        if not os.path.isdir(folder) or not os.path.exists(project):
+            continue
+        title = entry
+        try:
+            title = json.load(open(project)).get("title") or entry
+        except (OSError, ValueError):
+            pass
+        preview = None
+        for name in ("preview.jpg", "preview.png", "preview.gif", "preview.webp"):
+            candidate = os.path.join(folder, name)
+            if os.path.exists(candidate):
+                preview = thumbnail(candidate) or candidate
+                break
+        items.append((entry, title.strip(), preview))
+    return items
+
+
+def section_we():
+    while True:
+        items = we_items()
+        menu = [
+            "Настройки WE",
+            "Настройки текущих обоев",
+        ] + [("%s" % title, preview) if preview else title for _id, title, preview in items]
+        menu.append(BACK)
+        choice = pick("Wallpaper Engine", menu)
+        if choice is None or choice == BACK:
+            return
+        if choice == "Настройки WE":
+            section_we_settings()
+        elif choice == "Настройки текущих обоев":
+            subprocess.run([os.path.join(HOME, ".local/bin/we-props")], check=False)
+        else:
+            for ident, title, _preview in items:
+                if title == choice:
+                    apply_wallpaper("WE", ident)
+                    break
+
+
+def section_we_settings():
+    while True:
+        cfg = we_conf()
+        choice = pick("настройки WE", [
+            "FPS: %s" % cfg.get("fps", "30"),
+            "Без звука: %s" % ("да" if cfg.get("silent", "1") == "1" else "нет"),
+            "Масштаб: %s" % cfg.get("scaling", "fill"),
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("FPS"):
+            value = pick("fps", ["15", "24", "30", "48", "60"])
+            if value:
+                set_we_conf(fps=value)
+        elif choice.startswith("Без звука"):
+            set_we_conf(silent="0" if cfg.get("silent", "1") == "1" else "1")
+        elif choice.startswith("Масштаб"):
+            value = pick("масштаб", ["fill", "fit", "stretch"])
+            if value:
+                set_we_conf(scaling=value)
+
+
 def section_layout_osd():
     while True:
         cfg = osd_config()
@@ -1592,7 +1707,7 @@ def section_screen():
 def section_wallpaper():
     while True:
         choice = pick(ICONS["wallpaper"] + "  обои", [
-            "Wallpaper Engine (галерея)",
+            "Wallpaper Engine",
             "Из файла…",
             "Из папок (Pictures/Downloads/Wallpapers)",
             "Сейчас: %s" % wallpaper_current(),
@@ -1601,7 +1716,7 @@ def section_wallpaper():
         if choice is None or choice == BACK:
             return
         if choice.startswith("Wallpaper Engine"):
-            subprocess.Popen(["python3", GALLERY], start_new_session=True)
+            section_we()
         elif choice.startswith("Из файла"):
             result = subprocess.run(
                 ["zenity", "--file-selection", "--title=Обои",
@@ -1778,6 +1893,9 @@ def power_profiles():
 
 
 def main():
+    if "--we-menu" in sys.argv:
+        section_we()
+        return
     if "--wallpapers-menu" in sys.argv:
         files = image_candidates()
         labels = {os.path.relpath(f, HOME): f for f in files}
