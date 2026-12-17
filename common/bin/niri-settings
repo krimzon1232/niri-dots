@@ -1199,6 +1199,50 @@ def module_present(name):
     return any(name in config.get(group, []) for group, _label in GROUPS)
 
 
+TRAY_MODE_FILE = os.path.join(HOME, ".config/niri-settings/tray-mode")
+TRAY_MODES = ("всегда", "в меню", "скрыто")
+
+
+def tray_mode():
+    """always — иконки в баре; menu — только в fuzzel-меню; hidden — нигде."""
+    config = bar_config()
+    right = config.get("modules-right", [])
+    if "tray" in right:
+        return "всегда"
+    if "custom/tray-menu" in right:
+        return "в меню"
+    return "скрыто"
+
+
+def set_tray_mode(mode):
+    config = bar_config()
+    right = [m for m in config.get("modules-right", []) if m not in ("tray", "custom/tray-menu")]
+    anchor = None
+    for target in ("custom/settings", "custom/power"):
+        for index, name in enumerate(right):
+            if name == target:
+                anchor = index
+                break
+        if anchor is not None:
+            break
+    def insert(module):
+        if anchor is None:
+            right.append(module)
+        else:
+            right.insert(anchor, module)
+    if mode == "всегда":
+        insert("tray")
+    elif mode == "в меню":
+        insert("custom/tray-menu")
+    # скрыто — не добавляем ничего
+    config["modules-right"] = right
+    json.dump(config, open(WAYBAR_CFG, "w"), indent=4, ensure_ascii=False)
+    open(WAYBAR_CFG, "a").write("\n")
+    os.makedirs(os.path.dirname(TRAY_MODE_FILE), exist_ok=True)
+    open(TRAY_MODE_FILE, "w").write(mode + "\n")
+    subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
+
+
 def section_module_order():
     while True:
         config = bar_config()
@@ -1239,7 +1283,7 @@ def section_topbar(state):
         choice = pick(ICONS["appearance"] + "  топ-панель", [
             "Порядок элементов",
             "Элементы: %d включено" % total,
-            "Иконки трея: %s" % ("вкл" if module_present("tray") else "выкл"),
+            "Трей: %s" % tray_mode(),
             "Меню трея (fuzzel)",
             "Высота: %d px" % state["height"],
             "Отступы по краям: %d/%d px" % (vertical, horizontal),
@@ -1252,8 +1296,14 @@ def section_topbar(state):
             return
         if choice == "Порядок элементов":
             section_module_order()
-        elif choice.startswith("Иконки трея"):
-            toggle_module("tray")
+        elif choice.startswith("Трей"):
+            value = pick("режим трея", [
+                "всегда — иконки в баре",
+                "в меню — только через меню трея (fuzzel)",
+                "скрыто — нигде",
+            ])
+            if value:
+                set_tray_mode(value.split(" — ")[0])
         elif choice.startswith("Меню трея"):
             subprocess.run([os.path.join(HOME, ".local/bin/tray-menu.py")], check=False)
         elif choice.startswith("Элементы"):

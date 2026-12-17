@@ -25,7 +25,6 @@
         "cpu",
         "memory",
         "tray",
-        "custom/tray-menu",
         "custom/settings",
         "custom/power"
     ],
