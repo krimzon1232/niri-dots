@@ -40,6 +40,30 @@ def entries():
     return items
 
 
+IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")
+
+
+def is_image_file(path):
+    return path.lower().endswith(IMAGE_EXTS) and os.path.isfile(path)
+
+
+def path_lines(content):
+    """Строки-пути (file:// URI или абсолютные существующие пути)."""
+    paths = []
+    for line in content.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith("file://"):
+            from urllib.parse import unquote
+            paths.append(unquote(line[7:]))
+        elif line.startswith("/") and os.path.exists(line):
+            paths.append(line)
+        else:
+            return []
+    return paths
+
+
 def mime_of(content):
     if content.startswith("[[ binary data"):
         low = content.lower()
@@ -50,6 +74,8 @@ def mime_of(content):
                 return mime
         return "application/octet-stream"
     if content.lstrip().startswith("file://"):
+        return "text/uri-list"
+    if path_lines(content):
         return "text/uri-list"
     return None
 
@@ -103,18 +129,21 @@ def build():
             label = "Картинка: %s" % info
             rows.append((label, thumb, ident, mime))
         elif mime == "text/uri-list":
-            names = file_names(content) or [content.strip()[:60]]
-            label = "Файлы: %s" % ", ".join(names[:3])
-            if len(names) > 3:
-                label += " +%d" % (len(names) - 3)
-            thumb = None
-            first = names[0] if names else ""
-            for line in content.splitlines():
-                if line.strip().startswith("file://"):
-                    from urllib.parse import unquote
-                    path = unquote(line.strip()[7:])
-                    thumb = extension_thumb(path)
-                    break
+            paths = path_lines(content)
+            names = [os.path.basename(path) for path in paths] or [
+                os.path.basename(content.strip()[:80]) or "(файл)"]
+            images = [path for path in paths if is_image_file(path)]
+            if len(paths) == 1 and images:
+                label = "Картинка: %s" % names[0]
+            elif images:
+                label = "Картинки: %s" % ", ".join(os.path.basename(p) for p in images[:3])
+                if len(images) > 3:
+                    label += " +%d" % (len(images) - 3)
+            else:
+                label = "Файлы: %s" % ", ".join(names[:3])
+                if len(names) > 3:
+                    label += " +%d" % (len(names) - 3)
+            thumb = extension_thumb(images[0]) if images else None
             rows.append((label, thumb, ident, mime))
         else:
             text = content.strip().replace("\n", " ")[:80] or "(пусто)"
