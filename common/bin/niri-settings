@@ -1975,20 +1975,26 @@ def nm_devices():
 
 
 def section_network():
+    kinds = {"ethernet": "провод", "wifi": "Wi-Fi", "bridge": "мост",
+             "vlan": "VLAN", "bond": "bond", "tun": "VPN"}
+    states = {"unavailable": "недоступно", "disconnected": "отключено",
+              "unmanaged": "не управляется", "connected": "подключено"}
     while True:
         devices = nm_devices()
         items = []
         for dev, kind, state, conn in devices:
-            kind_icon = "\uf6ff" if kind == "ethernet" else ("\uf1eb" if kind == "wifi" else "  ")
-            conn_text = conn if conn and conn != "--" else ("подключено" if state.startswith("connected") else state)
-            items.append("%s %s (%s): %s" % (kind_icon, dev, kind, conn_text))
+            if conn and conn != "--":
+                status = conn
+            else:
+                status = states.get(state.split(" ")[0], state)
+            items.append("%s: %s — %s" % (dev, status, kinds.get(kind, kind)))
         items.append("Wi-Fi: %s" % ("вкл" if wifi_enabled() else "выкл"))
         items.append("Сканировать сети")
         nets = wifi_networks() if wifi_enabled() else []
         for ssid, signal, security, in_use in nets:
             mark = "●" if in_use else "○"
-            lock = "\uf023" if security and security != "--" else "  "
-            items.append("%s %s %s (%d%%)" % (mark, lock, ssid, signal))
+            sec = security if security and security != "--" else "открытая"
+            items.append("%s %s  %d%%  %s" % (mark, ssid, signal, sec))
         items.append(BACK)
         choice = pick("Сеть", items)
         if choice is None or choice == BACK:
@@ -2003,7 +2009,7 @@ def section_network():
             continue
         handled = False
         for dev, kind, state, conn in devices:
-            if " %s (%s)" % (dev, kind) in choice:
+            if choice.startswith(dev + ": "):
                 if state.startswith("connected"):
                     subprocess.run(["nmcli", "device", "disconnect", dev], check=False)
                 else:
@@ -2013,7 +2019,7 @@ def section_network():
         if handled:
             continue
         for ssid, signal, security, _in_use in nets:
-            if (" %s  " % ssid) in choice:
+            if (" " + ssid + "  ") in choice:
                 wifi_connect(ssid, security)
                 break
 
