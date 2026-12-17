@@ -94,7 +94,7 @@
         "format-disconnected": "  offline",
         "format-linked": "  {ifname}",
         "tooltip-format": "{ifname}: {ipaddr}/{cidr}",
-        "on-click": "nm-connection-editor",
+        "on-click": "__HOME__/.local/bin/niri-settings --wifi",
         "interval": 3
     },
     "bluetooth": {
@@ -105,7 +105,7 @@
         "tooltip-format": "{controller_alias}\n{num_connections} connected",
         "tooltip-format-connected": "{device_alias}\n{num_connections} connected",
         "tooltip-format-enumerate-connected": "{device_alias}",
-        "on-click": "blueman-manager"
+        "on-click": "__HOME__/.local/bin/niri-settings --bluetooth"
     },
     "cpu": {
         "format": "  {usage}%",
@@ -151,7 +151,8 @@
         "format": "  {text}%",
         "tooltip": false,
         "on-scroll-up": "__HOME__/.local/bin/brightness-ddc up 3",
-        "on-scroll-down": "__HOME__/.local/bin/brightness-ddc down 3"
+        "on-scroll-down": "__HOME__/.local/bin/brightness-ddc down 3",
+        "on-click": "__HOME__/.local/bin/niri-settings --brightness"
     },
     "custom/settings": {
         "format": "",

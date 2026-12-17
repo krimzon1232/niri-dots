@@ -36,7 +36,7 @@ BACK = "\uf060  назад"
 ICONS = {
     "appearance": "\uf53f", "layout": "\uf00a", "screen": "\uf108",
     "wallpaper": "\uf03e", "keys": "\uf11c", "input": "\uf11b", "system": "\uf085",
-    "cursor": "\uf245",
+    "cursor": "\uf245", "wifi": "\uf1eb", "bluetooth": "\uf294",
 }
 ACCENTS = {
     "фиолетовый": ("purple", "8f36c9", "143, 54, 201"),
@@ -1673,6 +1673,153 @@ def section_position():
                 set_mako_value("default-timeout", str(ms))
 
 
+# ─────────────────────── Wi-Fi / Bluetooth / яркость ────────────────────────
+
+
+def _cmd(args, timeout=10):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def wifi_enabled():
+    return _cmd(["nmcli", "radio", "wifi"]).strip() == "enabled"
+
+
+def wifi_networks():
+    out = _cmd(["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY",
+                "dev", "wifi", "list", "--rescan", "no"])
+    seen, nets = set(), []
+    for raw in out.splitlines():
+        parts = raw.replace("\\:", "\x00").split(":")
+        if len(parts) < 4:
+            continue
+        try:
+            signal = int(parts[-2])
+        except ValueError:
+            continue
+        ssid = ":".join(parts[1:-2]).replace("\x00", ":")
+        security = parts[-1]
+        if ssid and ssid not in seen:
+            seen.add(ssid)
+            nets.append((ssid, signal, security, parts[0].strip() == "*"))
+    return sorted(nets, key=lambda item: -item[1])
+
+
+def wifi_connect(ssid, security):
+    if security and security not in ("--", ""):
+        password = ask("пароль Wi-Fi «%s»" % ssid, "")
+        if password is None:
+            return
+        args = ["nmcli", "dev", "wifi", "connect", ssid]
+        if password:
+            args += ["password", password]
+    else:
+        args = ["nmcli", "dev", "wifi", "connect", ssid]
+    result = subprocess.run(args, capture_output=True, text=True)
+    if result.returncode == 0:
+        notify("Wi-Fi: подключено", ssid)
+    else:
+        notify("Wi-Fi: ошибка", (result.stderr or result.stdout).strip()[:120])
+
+
+def section_wifi():
+    while True:
+        if not wifi_enabled():
+            choice = pick("Wi-Fi", ["Wi-Fi: выкл — включить", BACK])
+            if choice is None or choice == BACK:
+                return
+            if choice.startswith("Wi-Fi"):
+                subprocess.run(["nmcli", "radio", "wifi", "on"], check=False)
+            continue
+        nets = wifi_networks()
+        items = ["Wi-Fi: вкл — выключить", "Сканировать сети"]
+        for ssid, signal, security, in_use in nets:
+            mark = "●" if in_use else "○"
+            lock = "🔒" if security and security != "--" else "  "
+            items.append("%s %s %s  (%d%%)" % (mark, lock, ssid, signal))
+        items.append(BACK)
+        choice = pick("Wi-Fi", items)
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Wi-Fi:"):
+            subprocess.run(["nmcli", "radio", "wifi", "off"], check=False)
+        elif choice.startswith("Сканировать"):
+            subprocess.run(["nmcli", "dev", "wifi", "rescan"], check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            pick("сканирование", ["Поиск сетей… нажми Enter и подожди пару секунд"])
+        else:
+            for ssid, signal, security, _in_use in nets:
+                if (" %s  " % ssid) in choice:
+                    wifi_connect(ssid, security)
+                    break
+
+
+def bt_powered():
+    return "Powered: yes" in _cmd(["bluetoothctl", "show"], timeout=5)
+
+
+def bt_devices():
+    out = _cmd(["bluetoothctl", "devices"], timeout=5)
+    devices = []
+    for line in out.splitlines():
+        parts = line.split(" ", 2)
+        if len(parts) == 3 and parts[0] == "Device":
+            mac, name = parts[1], parts[2]
+            info = _cmd(["bluetoothctl", "info", mac], timeout=5)
+            devices.append((mac, name, "Connected: yes" in info))
+    return devices
+
+
+def section_bluetooth():
+    while True:
+        powered = bt_powered()
+        items = ["Bluetooth: %s — переключить" % ("вкл" if powered else "выкл")]
+        if powered:
+            items.append("Сканировать (8 с)")
+            for mac, name, connected in bt_devices():
+                items.append("%s %s" % ("●" if connected else "○", name))
+        items.append(BACK)
+        choice = pick("Bluetooth", items)
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Bluetooth:"):
+            subprocess.run(["bluetoothctl", "power", "off" if powered else "on"],
+                           check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif choice.startswith("Сканировать"):
+            subprocess.run(["bluetoothctl", "--timeout", "8", "scan", "on"],
+                           check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            for mac, name, connected in bt_devices():
+                if name in choice:
+                    subprocess.run(["bluetoothctl", "disconnect" if connected else "connect", mac],
+                                   check=False, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.DEVNULL)
+                    break
+
+
+def section_brightness():
+    while True:
+        now = brightness_now()
+        choice = pick("яркость", [
+            "Яркость: %s%%" % (now if now is not None else "—"),
+            "Яркость +5%",
+            "Яркость −5%",
+            BACK,
+        ])
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Яркость:"):
+            value = ask("яркость (0–100)", str(now if now is not None else 50))
+            if value and value.strip().isdigit():
+                brightness_set(max(0, min(100, int(value))))
+        elif "+5%" in choice:
+            brightness_set(min(100, (now or 0) + 5))
+        elif "−5%" in choice:
+            brightness_set(max(0, (now or 0) - 5))
+
+
 def section_screen():
     while True:
         name, geometry, scale, modes, current_rate = primary_output()
@@ -1875,6 +2022,14 @@ def brightness_now():
 
 
 def brightness_set(percent):
+    # ноутбук: настоящая подсветка; десктоп: монитор по DDC/CI
+    try:
+        has_backlight = bool(os.listdir("/sys/class/backlight"))
+    except OSError:
+        has_backlight = False
+    if has_backlight:
+        subprocess.run(["brightnessctl", "set", "%d%%" % percent], check=False)
+        return
     script = os.path.join(HOME, ".local/bin/brightness-ddc")
     if os.path.exists(script):
         subprocess.run([script, "apply", str(percent)], check=False)
@@ -1893,6 +2048,15 @@ def power_profiles():
 
 
 def main():
+    if "--wifi" in sys.argv:
+        section_wifi()
+        return
+    if "--bluetooth" in sys.argv:
+        section_bluetooth()
+        return
+    if "--brightness" in sys.argv:
+        section_brightness()
+        return
     if "--we-menu" in sys.argv:
         section_we()
         return
@@ -1952,6 +2116,8 @@ def main():
             ICONS["appearance"] + "  Внешний вид",
             ICONS["layout"] + "  Раскладка",
             ICONS["screen"] + "  Экран",
+            ICONS["wifi"] + "  Сеть (Wi-Fi)",
+            ICONS["bluetooth"] + "  Bluetooth",
             ICONS["wallpaper"] + "  Обои",
             ICONS["keys"] + "  Клавиши",
             ICONS["input"] + "  Ввод",
@@ -1967,6 +2133,10 @@ def main():
             section_layout()
         elif "Экран" in choice:
             section_screen()
+        elif "Сеть (Wi-Fi)" in choice:
+            section_wifi()
+        elif "Bluetooth" in choice:
+            section_bluetooth()
         elif "Обои" in choice:
             section_wallpaper()
         elif "Клавиши" in choice:
