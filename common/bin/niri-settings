@@ -1171,6 +1171,63 @@ def toggle_module(name):
     subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
 
 
+GROUPS = (("modules-left", "слева"), ("modules-center", "центр"), ("modules-right", "справа"))
+
+
+def move_module(group, name, action):
+    config = bar_config()
+    modules = list(config.get(group, []))
+    if name not in modules:
+        return
+    index = modules.index(name)
+    if action == "выше" and index > 0:
+        modules[index - 1], modules[index] = modules[index], modules[index - 1]
+    elif action == "ниже" and index < len(modules) - 1:
+        modules[index], modules[index + 1] = modules[index + 1], modules[index]
+    elif action == "в начало":
+        modules.insert(0, modules.pop(index))
+    elif action == "в конец":
+        modules.append(modules.pop(index))
+    config[group] = modules
+    json.dump(config, open(WAYBAR_CFG, "w"), indent=4, ensure_ascii=False)
+    open(WAYBAR_CFG, "a").write("\n")
+    subprocess.run(["pkill", "-USR2", "-x", "waybar"], check=False)
+
+
+def module_present(name):
+    config = bar_config()
+    return any(name in config.get(group, []) for group, _label in GROUPS)
+
+
+def section_module_order():
+    while True:
+        config = bar_config()
+        choice = pick("порядок элементов", [
+            "%s (%d): %s" % (label, len(config.get(group, [])), ", ".join(
+                str(m).replace("niri/", "") for m in config.get(group, [])[:6]))
+            for group, label in GROUPS
+        ] + [BACK])
+        if choice is None or choice == BACK:
+            return
+        group = next((group for group, label in GROUPS if choice.startswith(label + " ")), None)
+        if not group:
+            continue
+        while True:
+            modules = list(config.get(group, []))
+            picked = pick("модуль (%s)" % dict(GROUPS)[group],
+                          ["%d. %s" % (i + 1, m) for i, m in enumerate(modules)] + [BACK])
+            if picked is None or picked == BACK:
+                break
+            try:
+                name = modules[int(picked.split(".")[0]) - 1]
+            except (ValueError, IndexError):
+                continue
+            action = pick("переместить «%s»" % name,
+                          ["выше", "ниже", "в начало", "в конец", BACK])
+            if action and action != BACK:
+                move_module(group, name, action)
+
+
 def section_topbar(state):
     while True:
         vertical, horizontal, gap = bar_css_layout()
@@ -1180,7 +1237,10 @@ def section_topbar(state):
         except (OSError, ValueError):
             total = 0
         choice = pick(ICONS["appearance"] + "  топ-панель", [
+            "Порядок элементов",
             "Элементы: %d включено" % total,
+            "Иконки трея: %s" % ("вкл" if module_present("tray") else "выкл"),
+            "Меню трея (fuzzel)",
             "Высота: %d px" % state["height"],
             "Отступы по краям: %d/%d px" % (vertical, horizontal),
             "Зазор между плашками: %d px" % gap,
@@ -1190,7 +1250,13 @@ def section_topbar(state):
         ])
         if choice is None or choice == BACK:
             return
-        if choice.startswith("Элементы"):
+        if choice == "Порядок элементов":
+            section_module_order()
+        elif choice.startswith("Иконки трея"):
+            toggle_module("tray")
+        elif choice.startswith("Меню трея"):
+            subprocess.run([os.path.join(HOME, ".local/bin/tray-menu.py")], check=False)
+        elif choice.startswith("Элементы"):
             try:
                 config = json.load(open(WAYBAR_CFG))
             except (OSError, ValueError):

@@ -26,6 +26,7 @@
         "custom/power-profile",
         "battery",
         "tray",
+        "custom/tray-menu",
         "custom/settings",
         "custom/power"
     ],
@@ -181,5 +182,10 @@
         "format": "",
         "tooltip": false,
         "on-click": "__HOME__/.local/bin/niri-settings"
+    },
+    "custom/tray-menu": {
+        "format": "",
+        "tooltip": false,
+        "on-click": "__HOME__/.local/bin/tray-menu.py"
     }
 }
