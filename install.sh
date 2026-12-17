@@ -227,16 +227,17 @@ else
 fi
 
 step "акцент GTK под палитру"
-for dir in "$HOME/.config/gtk-3.0" "$HOME/.config/gtk-4.0"; do
-    file="$dir/gtk.css"
+for ver in 3.0 4.0; do
+    file="$HOME/.config/gtk-$ver/gtk.css"
+    src="$REPO_DIR/.config/gtk-$ver/gtk.css"
     if [ "$DRY" = 1 ]; then
         note "[dry] accent → $file"
         continue
     fi
-    mkdir -p "$dir"; touch "$file"
+    mkdir -p "$(dirname "$file")"; touch "$file"
     if ! grep -q "акцент под палитру" "$file"; then
         printf '\n' >> "$file"
-        cat "$REPO_DIR/common/gtk/accent.css" >> "$file"
+        cat "$src" >> "$file"
         note "accent → $file"
     fi
 done
@@ -245,13 +246,15 @@ if [ "$DRY" = 0 ] && command -v gsettings >/dev/null 2>&1; then
 fi
 
 step "конфиги"
-install_rendered "$REPO_DIR/hosts/$HOST/niri/config.kdl"      "$HOME/.config/niri/config.kdl"
-install_rendered "$REPO_DIR/hosts/$HOST/waybar/config.jsonc"  "$HOME/.config/waybar/config.jsonc"
-install_rendered "$REPO_DIR/common/waybar/style.css"          "$HOME/.config/waybar/style.css"
-install_rendered "$REPO_DIR/common/qt6ct/niri-dots.conf"         "$HOME/.config/qt6ct/colors/niri-dots.conf"
-install_rendered "$REPO_DIR/common/qt6ct/qt6ct.conf"             "$HOME/.config/qt6ct/qt6ct.conf"
-install_rendered "$REPO_DIR/common/mako/config"               "$HOME/.config/mako/config"
-install_rendered "$REPO_DIR/common/fuzzel/fuzzel.ini"         "$HOME/.config/fuzzel/fuzzel.ini"
+# общие dotfiles из корня репозитория (зеркало ~)
+install_rendered "$REPO_DIR/.config/waybar/style.css"          "$HOME/.config/waybar/style.css"
+install_rendered "$REPO_DIR/.config/qt6ct/colors/niri-dots.conf" "$HOME/.config/qt6ct/colors/niri-dots.conf"
+install_rendered "$REPO_DIR/.config/qt6ct/qt6ct.conf"          "$HOME/.config/qt6ct/qt6ct.conf"
+install_rendered "$REPO_DIR/.config/mako/config"               "$HOME/.config/mako/config"
+install_rendered "$REPO_DIR/.config/fuzzel/fuzzel.ini"         "$HOME/.config/fuzzel/fuzzel.ini"
+# профиль машины: niri + waybar (перекрывает общие, если бы они были)
+install_rendered "$REPO_DIR/hosts/$HOST/.config/niri/config.kdl"     "$HOME/.config/niri/config.kdl"
+install_rendered "$REPO_DIR/hosts/$HOST/.config/waybar/config.jsonc" "$HOME/.config/waybar/config.jsonc"
 
 if [ -n "$WALLPAPER" ] && [ "$DRY" = 0 ]; then
     note "swaybg → $WALLPAPER"
@@ -261,23 +264,23 @@ fi
 
 step "скрипты → ~/.local/bin"
 mkdir -p "$HOME/.local/bin"
-for script in "$REPO_DIR"/common/bin/*; do
+for script in "$REPO_DIR"/.local/bin/*; do
     install_rendered "$script" "$HOME/.local/bin/$(basename "$script")" 755
 done
 
 # список процессов-игр: не перезаписываем, если пользователь его правил
 if [ ! -f "$HOME/.config/wallpaper/pause-apps" ]; then
     step "конфиг пауз Wallpaper Engine"
-    install_rendered "$REPO_DIR/common/config/pause-apps" "$HOME/.config/wallpaper/pause-apps"
+    install_rendered "$REPO_DIR/.config/wallpaper/pause-apps" "$HOME/.config/wallpaper/pause-apps"
 fi
 if [ ! -f "$HOME/.config/wallpaper/pause-mode" ]; then
-    install_rendered "$REPO_DIR/common/config/pause-mode" "$HOME/.config/wallpaper/pause-mode"
+    install_rendered "$REPO_DIR/.config/wallpaper/pause-mode" "$HOME/.config/wallpaper/pause-mode"
 fi
 
 # конфиг профилей питания не перезаписываем, если пользователь его правил
 if [ ! -f "$HOME/.config/power-profile/config" ]; then
     step "конфиг автопрофилей питания"
-    install_rendered "$REPO_DIR/common/config/power-profile" "$HOME/.config/power-profile/config"
+    install_rendered "$REPO_DIR/.config/power-profile/config" "$HOME/.config/power-profile/config"
 else
     note "~/.config/power-profile/config уже есть — не трогаю"
 fi
@@ -285,7 +288,7 @@ fi
 # ─── systemd (только ноут) ──────────────────────────────────────────────────
 if [ "$HOST" = desktop ]; then
     step "systemd: пауза Wallpaper Engine в играх/фуллскрине"
-    install_rendered "$REPO_DIR/systemd/user/we-pause-watch.service" \
+    install_rendered "$REPO_DIR/.config/systemd/user/we-pause-watch.service" \
         "$HOME/.config/systemd/user/we-pause-watch.service"
     run systemctl --user daemon-reload
     run systemctl --user enable --now we-pause-watch.service
@@ -293,7 +296,7 @@ fi
 
 if [ "$HOST" = laptop ]; then
     step "systemd: автопереключение профилей питания"
-    install_rendered "$REPO_DIR/systemd/user/power-profile-auto.service" \
+    install_rendered "$REPO_DIR/.config/systemd/user/power-profile-auto.service" \
         "$HOME/.config/systemd/user/power-profile-auto.service"
     run systemctl --user daemon-reload
     run systemctl --user enable --now power-profile-auto.service
@@ -303,7 +306,7 @@ fi
 # если акцент берётся из обоев и пересчитывается после их запуска)
 if [ -f "$HOME/.config/autostart/org.telegram.desktop.desktop" ]; then
     step "Telegram: задержка автозапуска (3 с)"
-    install_rendered "$REPO_DIR/common/systemd/user/telegram-delay.conf" \
+    install_rendered "$REPO_DIR/.config/systemd/user/app-org.telegram.desktop@autostart.service.d/delay.conf" \
         "$HOME/.config/systemd/user/app-org.telegram.desktop@autostart.service.d/delay.conf"
     run systemctl --user daemon-reload
 fi

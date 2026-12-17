@@ -96,7 +96,7 @@ layout {
 // ─── Autostart ───────────────────────────────────────────────────────────────
 // Wallpaper first (Wallpaper Engine or static, see ~/.config/wallpaper/current),
 // then the bar (the bar reserves its own space via layer-shell).
-spawn-at-startup "/home/krim/.local/bin/layout-osd-run.sh"
+spawn-at-startup "__HOME__/.local/bin/layout-osd-run.sh"
 spawn-at-startup "__HOME__/.local/bin/wallpaper-start.sh"
 spawn-at-startup "waybar"
 
@@ -178,7 +178,7 @@ binds {
     Mod+I hotkey-overlay-title="Настройки niri" { spawn-sh "~/.local/bin/niri-settings"; }
     Mod+Period hotkey-overlay-title="Эмодзи → буфер" { spawn-sh "~/.local/bin/emoji-pick.sh"; }
     Mod+Shift+G hotkey-overlay-title="Пипетка: цвет экрана → буфер" { spawn-sh "~/.local/bin/color-pick.sh"; }
-    Mod+Shift+W hotkey-overlay-title="Обои: галерея Wallpaper Engine" { spawn-sh "python3 ~/.local/bin/wallpaper-gallery.py"; }
+    Mod+Shift+W hotkey-overlay-title="Обои: Wallpaper Engine" { spawn-sh "~/.local/bin/niri-settings --we-menu"; }
     Super+Alt+L hotkey-overlay-title="Lock screen" { spawn-sh "~/.local/bin/lock-screen.sh"; }
     Super+Ctrl+B hotkey-overlay-title="Browser" {spawn "firefox";}
 

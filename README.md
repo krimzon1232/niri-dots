@@ -54,16 +54,33 @@ curl -fsSL .../bootstrap.sh | bash -s -- --dry-run
 
 ## Что внутри
 
+Репозиторий — классические dotfiles: корень зеркалит `$HOME`, а `hosts/<имя>/`
+содержит перекрытия для конкретной машины (тот же относительный путь).
+
+```
+.
+├── .config/                 # → ~/.config/  (waybar, mako, fuzzel, qt6ct, gtk)
+├── .local/bin/              # → ~/.local/bin/ (скрипты и меню)
+├── hosts/
+│   ├── laptop/.config/      # niri/config.kdl, waybar/config.jsonc (ноут)
+│   └── desktop/.config/     #   …то же для ПК
+├── docs/                    # скриншоты для README
+├── tools/                   # сборка linux-wallpaperengine
+├── install.sh               # копирует dotfiles + перекрытия хоста, рендерит __HOME__/__OUTPUT__/__MODE__
+└── bootstrap.sh             # скачивает репозиторий и запускает install.sh
+```
+
 | Компонент | Файлы |
 |---|---|
-| niri | `hosts/{laptop,desktop}/niri/config.kdl` |
-| waybar (конфиг + тема) | `hosts/*/waybar/config.jsonc`, `common/waybar/style.css` |
-| уведомления | `common/mako/config` |
-| лаунчер | `common/fuzzel/fuzzel.ini` |
-| скрипты | `common/bin/*` → `~/.local/bin/` |
-| автопрофили питания | `common/config/power-profile`, `systemd/user/power-profile-auto.service` |
-| локскрин | `common/bin/lock-screen.sh` (снимок экрана → блюр → тема swaylock) |
-| пауза обоев в играх | `common/bin/we-pause-watch`, `common/config/pause-{apps,mode}`, `systemd/user/we-pause-watch.service` |
+| niri | `hosts/{laptop,desktop}/.config/niri/config.kdl` |
+| waybar (конфиг + тема) | `hosts/*/.config/waybar/config.jsonc`, `.config/waybar/style.css` |
+| уведомления | `.config/mako/config` |
+| лаунчер | `.config/fuzzel/fuzzel.ini` |
+| скрипты | `.local/bin/*` → `~/.local/bin/` |
+| автопрофили питания | `.config/power-profile/config`, `.config/systemd/user/power-profile-auto.service` |
+| локскрин | `.local/bin/lock-screen.sh` (снимок экрана → блюр → тема swaylock) |
+| пауза обоев в играх | `.local/bin/we-pause-watch`, `.config/wallpaper/pause-{apps,mode}`, `.config/systemd/user/we-pause-watch.service` |
+| GTK/Qt/Telegram | `.config/gtk-{3,4}.0/gtk.css`, `.config/qt6ct/…`, `.config/systemd/user/app-org.telegram.desktop@autostart.service.d/delay.conf` |
 | сборка Wallpaper Engine | `tools/build-linux-wallpaperengine.sh` |
 
 Мелочи, которые уже работают:

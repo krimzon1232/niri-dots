@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Репозиторий
+- структура приведена к классическим dotfiles: корень зеркалит `$HOME`
+  (`.config/`, `.local/bin/`), а `hosts/<имя>/` — перекрытия для машины
+  (`hosts/laptop/.config/niri/config.kdl` и т.д.); `common/` убран
+- `install.sh` обновлён под новую раскладку
+
 ## v1.1.0-beta.1 — 2026-12-10
 
 ### Установщик
