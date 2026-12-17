@@ -113,7 +113,7 @@ spawn-at-startup "swayidle" "-w" \
 spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
 
 // Clipboard history backend for Mod+Shift+C (needs wl-clipboard + cliphist).
-spawn-at-startup "sh" "-c" "wl-paste --type text --watch cliphist store"
+spawn-at-startup "sh" "-c" "wl-paste --type text --watch cliphist store & wl-paste --type image --watch cliphist store & wl-paste --type text/uri-list --watch cliphist store"
 
 // mako (notifications) is started on demand by its systemd user unit:
 //   systemctl --user status mako
@@ -184,7 +184,7 @@ binds {
 
     // Clipboard history (requires wl-clipboard + cliphist).
     Mod+Shift+C hotkey-overlay-title="Clipboard history" {
-        spawn-sh "cliphist list | fuzzel --dmenu --lines 10 | cliphist decode | wl-copy";
+        spawn-sh "~/.local/bin/clipboard-pick.py";
     }
 
     // Region screenshot straight into the clipboard (requires grim + slurp).

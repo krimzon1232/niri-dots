@@ -89,7 +89,7 @@ curl -fsSL .../bootstrap.sh | bash -s -- --dry-run
 - **капс-индикатор** — плашка `CAPS` в баре (читает LED клавиатуры через sysfs)
 - **фиолетовый акцент в GTK** — `accent-color purple` + CSS-переменные Adwaita
 - **пипетка** — `Mod+Shift+G`, hex в буфер + уведомление
-- **история буфера** — `Mod+Shift+C` (cliphist)
+- **история буфера** — `Mod+Shift+C` (cliphist; текст, **картинки с превью**, **файлы** `text/uri-list`; выбор возвращает правильный MIME)
 - **скриншот области** — `Mod+Shift+S` (grim + slurp)
 - **профили питания** (ноут) — на зарядке `performance`, на батарее `balanced`, ниже 20% `power-saver`
 - **галерея обоев** — `Mod+Shift+W` (превью из папок Workshop, без пререндера)
