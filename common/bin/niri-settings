@@ -1963,6 +1963,61 @@ def bt_devices():
     return devices
 
 
+def nm_devices():
+    """Список устройств NetworkManager: (device, type, state, connection)."""
+    out = _cmd(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device", "status"])
+    devices = []
+    for line in out.splitlines():
+        parts = line.split(":")
+        if len(parts) >= 4 and parts[1] in ("ethernet", "wifi", "bridge", "vlan", "bond", "tun"):
+            devices.append((parts[0], parts[1], ":".join(parts[2:-1]), parts[-1]))
+    return devices
+
+
+def section_network():
+    while True:
+        devices = nm_devices()
+        items = []
+        for dev, kind, state, conn in devices:
+            kind_icon = "\uf6ff" if kind == "ethernet" else ("\uf1eb" if kind == "wifi" else "  ")
+            conn_text = conn if conn and conn != "--" else ("подключено" if state.startswith("connected") else state)
+            items.append("%s %s (%s): %s" % (kind_icon, dev, kind, conn_text))
+        items.append("Wi-Fi: %s" % ("вкл" if wifi_enabled() else "выкл"))
+        items.append("Сканировать сети")
+        nets = wifi_networks() if wifi_enabled() else []
+        for ssid, signal, security, in_use in nets:
+            mark = "●" if in_use else "○"
+            lock = "\uf023" if security and security != "--" else "  "
+            items.append("%s %s %s (%d%%)" % (mark, lock, ssid, signal))
+        items.append(BACK)
+        choice = pick("Сеть", items)
+        if choice is None or choice == BACK:
+            return
+        if choice.startswith("Wi-Fi:"):
+            subprocess.run(["nmcli", "radio", "wifi", "on" if not wifi_enabled() else "off"], check=False)
+            continue
+        if choice.startswith("Сканировать"):
+            subprocess.run(["nmcli", "dev", "wifi", "rescan"], check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            pick("сканирование", ["Поиск сетей… нажми Enter и подожди пару секунд"])
+            continue
+        handled = False
+        for dev, kind, state, conn in devices:
+            if " %s (%s)" % (dev, kind) in choice:
+                if state.startswith("connected"):
+                    subprocess.run(["nmcli", "device", "disconnect", dev], check=False)
+                else:
+                    subprocess.run(["nmcli", "device", "connect", dev], check=False)
+                handled = True
+                break
+        if handled:
+            continue
+        for ssid, signal, security, _in_use in nets:
+            if (" %s  " % ssid) in choice:
+                wifi_connect(ssid, security)
+                break
+
+
 def section_bluetooth():
     while True:
         powered = bt_powered()
@@ -2239,8 +2294,8 @@ def power_profiles():
 
 
 def main():
-    if "--wifi" in sys.argv:
-        section_wifi()
+    if "--wifi" in sys.argv or "--network" in sys.argv:
+        section_network()
         return
     if "--bluetooth" in sys.argv:
         section_bluetooth()
@@ -2307,7 +2362,7 @@ def main():
             ICONS["appearance"] + "  Внешний вид",
             ICONS["layout"] + "  Раскладка",
             ICONS["screen"] + "  Экран",
-            ICONS["wifi"] + "  Сеть (Wi-Fi)",
+            ICONS["wifi"] + "  Сеть",
             ICONS["bluetooth"] + "  Bluetooth",
             ICONS["wallpaper"] + "  Обои",
             ICONS["keys"] + "  Клавиши",
@@ -2324,8 +2379,8 @@ def main():
             section_layout()
         elif "Экран" in choice:
             section_screen()
-        elif "Сеть (Wi-Fi)" in choice:
-            section_wifi()
+        elif choice.rstrip().endswith("Сеть"):
+            section_network()
         elif "Bluetooth" in choice:
             section_bluetooth()
         elif "Обои" in choice:
